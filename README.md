@@ -1,6 +1,6 @@
 # Apps
 
-Seven small offline web apps. They run entirely in the browser on your own device —
+Eight small offline web apps. They run entirely in the browser on your own device —
 no account, no server, nothing sent anywhere.
 
 **Live at:** https://mohanadjawharuob-eng.github.io/Apps/
@@ -9,6 +9,7 @@ no account, no server, nothing sent anywhere.
 |---|---|---|
 | [Daybook](./daybook/) | Tasks, today's focus, habit streaks | `daybook.v2` |
 | [Coffer](./coffer/) | Ledger, budgets, plans, goals, debts, investments, grants | `coffer.v2` |
+| [Tempo](./tempo/) | Daily schedule, work and personal timers, weekly hours | `tempo.v1` |
 | [Kitchen](./kitchen/) | Weekly meal plan, one merged shopping list | `kitchen.v1` |
 | [Timesheet](./timesheet/) | Hours per client, then invoice them | `timesheet.v1` |
 | [Bustan](./garden/) | Plants, watering by real weather, seasonal almanac | `bustan.v1` |
