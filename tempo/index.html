@@ -168,6 +168,13 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
   .sectionhead{margin-bottom:12px}.entry-tail{font-size:11px}.fields input,.fields select{font-size:16px}
 }
 @media(max-width:400px){.day b{font-size:20px}.weekday{font-size:8px}.dial{right:-66px}.figure{font-size:46px}.date-label{padding:7px}.sectionhead h2{font-size:23px}}
+.project-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.project-card{display:grid;align-content:start;gap:12px}.project-card h2{font-size:23px;overflow-wrap:anywhere}
+.project-card .metric{font:28px var(--serif);letter-spacing:-.03em}.project-card p{line-height:1.5}
+.project-card .actions{flex-wrap:wrap}.project-card .actions .btn{min-height:36px}.project-card .sectionhead{margin:0;align-items:start}
+.project-card progress{width:100%;height:7px;accent-color:var(--work)}
+.projects-head{margin-bottom:16px;flex-wrap:wrap}.project-note{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:760px){.project-list{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
@@ -209,21 +216,287 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
   function portion(item,[from,to]){return Math.max(0, Math.min(item.end,to)-Math.max(item.start,from));}
   function sum(items,range){return items.reduce((total,item)=>total+portion(item,range),0);}
   function dot(category){return `<i aria-hidden="true" class="dot ${category.toLowerCase()}"></i>`;}
+  const projectModes={flex:"Flexible time",weekly:"Weekly hours",budget:"Contract days",visits:"Flexible workdays"};
+  const hour=3600000;
+  function validDate(s){return typeof s==="string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && iso(parseISO(s))===s;}
+  function validTime(s){return typeof s==="string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);}
+  function projectIssue(p){
+    if(!p || typeof p.id!=="string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(p.id) || typeof p.name!=="string" || !p.name.trim() ||
+      !Object.hasOwn(projectModes,p.mode) || !categories.includes(p.category) || typeof p.note!=="string")return "Enter a name and a tracking method.";
+    if(!Number.isFinite(p.goal) || (p.mode!=="flex" && p.goal<=0) || (p.mode==="visits" && (!Number.isInteger(p.goal)||p.goal>7)))return "Choose a valid target.";
+    if((p.from && !validDate(p.from)) || (p.until && !validDate(p.until)) || (p.until && p.from && p.until<p.from))return "Check the project dates.";
+    if(!Number.isFinite(p.carry) || (p.mode==="budget" && p.carry<0))return "Check the opening balance.";
+    if(p.mode==="visits" && (!validDate(p.from)||weekStart(p.from)!==p.from))return "Start the day bank on a Monday.";
+    if(p.shift && (!Array.isArray(p.shift)||p.shift.length!==4||!p.shift.every(validTime)||!p.shift.every((t,i)=>!i||t>p.shift[i-1])))return "Put departure, work and return times in order.";
+    if(p.meeting && (!Number.isInteger(p.meeting.day)||p.meeting.day<0||p.meeting.day>6||!validTime(p.meeting.at)||
+      !Number.isInteger(p.meeting.minutes)||p.meeting.minutes<=0||p.meeting.minutes+Number(p.meeting.at.slice(0,2))*60+Number(p.meeting.at.slice(3))>1440))return "Choose a weekly meeting that ends by midnight.";
+    if(!Array.isArray(p.breaks)||p.breaks.some(b=>!b || typeof b.name!=="string" || !validDate(b.start) || !validDate(b.back) || b.start>=b.back))return "Check the project break dates.";
+    if(!Array.isArray(p.attended)||!p.attended.every(validDate)||new Set(p.attended).size!==p.attended.length)return "Check the attendance dates.";
+    return "";
+  }
+  function readProjects(list){
+    if(!Array.isArray(list)||list.some(p=>projectIssue(p))||new Set(list.map(p=>p.id)).size!==list.length)throw new Error("Invalid Tempo projects.");
+    return list;
+  }
+  function projectById(id){return state.projects.find(p=>p.id===id);}
+  function projectName(id){return projectById(id)?.name||"";}
+  function onBreak(p,day){
+    return p.breaks.some(b=>b.start<=day && day<b.back);
+  }
+  function inTerm(p,day){return (!p.from||day>=p.from)&&(!p.until||day<=p.until);}
+  function eligibleDays(p,start){
+    let days=0;
+    for(let i=0;i<5;i++)if(activeOn(p,addDays(start,i)))days++;
+    return days;
+  }
+  // Skip uninterrupted stretches of full weeks. Only the weeks touching a
+  // term or vacation boundary need weekday-by-weekday counting.
+  function targetBefore(p,week){
+    let current=weekStart(p.from),total=0;
+    const boundaries=[p.from,p.until,...p.breaks.flatMap(b=>[b.start,b.back])]
+      .filter(Boolean).map(weekStart).filter(d=>d>=current && d<week);
+    for(const end of [...new Set([...boundaries,week])].sort()){
+      if(current<end)total+=Math.round(daysBetween(current,end)/7)*Math.min(p.goal,eligibleDays(p,current));
+      if(end<week){total+=Math.min(p.goal,eligibleDays(p,end));current=addDays(end,7);}
+    }
+    return total;
+  }
+  function calendar(p){
+    openModal({title:p.name+" calendar",message:"Breaks pause weekly meetings and targets for full weeks off. In a partial week, the workday target is capped at the number of available weekdays.",
+      extraBody:`<div class="entry-list">${p.breaks.map(b=>`<button class="entry" data-act="break-edit" data-id="${esc(p.id+"|"+b.start)}">
+      <span class="entry-info"><strong>${esc(b.name)}</strong><small>${esc(b.start)} · Back ${esc(b.back)}</small></span></button>`).join("")||'<p class="muted">No breaks scheduled.</p>'}</div>${action("break-new","Add a break","textbtn","plus",p.id)}`,confirmLabel:"Done"});
+  }
+  function breakEditor(p,old){
+    const fields=[{key:"name",label:"Break name",value:old?.name||"",placeholder:"Winter break",span:true},
+      {key:"start",label:"First day off",type:"date",value:old?.start||selected},
+      {key:"back",label:"First day back",type:"date",value:old?.back||addDays(selected,7)}];
+    function issue(v,project){
+      if(!v.name.trim()||!validDate(v.start)||!validDate(v.back)||v.back<=v.start)return "Enter a name and a return date after the first day off.";
+      if(project.breaks.some(b=>b.start!==old?.start && v.start<b.back && v.back>b.start))return "These dates overlap another break.";
+    }
+    openModal({title:old?"Edit break":"Add a break",fields,validate:v=>issue(v,p),
+      extraBody:old?action("break-delete","Delete break","textbtn","",p.id+"|"+old.start):"",
+      onConfirm:v=>change(s=>{
+        const project=s.projects.find(x=>x.id===p.id);
+        if(!project||JSON.stringify(project.breaks)!==JSON.stringify(p.breaks))return "This calendar changed. Open it again.";
+        const bad=issue(v,project);if(bad)return bad;
+        project.breaks=project.breaks.filter(b=>b.start!==old?.start).concat({name:v.name.trim(),start:v.start,back:v.back}).sort((a,b)=>a.start.localeCompare(b.start));
+      },"Break saved")});
+  }
+
+  function activeOn(p,day){return inTerm(p,day) && !onBreak(p,day);}
+  function weeklyMeeting(p,day){
+    if(!p.meeting || !activeOn(p,day) || parseISO(day).getDay()!==p.meeting.day)return null;
+    const start=Date.parse(day+"T"+p.meeting.at);
+    return {id:`meeting-${p.id}-${day}`,projectId:p.id,title:p.name+" meeting",category:p.category,
+      start,end:start+p.meeting.minutes*60000,meeting:true};
+  }
+  function plannedWeek(start){
+    const extra=[];
+    for(let n=0;n<7;n++){
+      const day=addDays(start,n);
+      for(const p of state.projects){const m=weeklyMeeting(p,day);if(m)extra.push(m);}
+    }
+    return [...state.blocks,...extra];
+  }
+  function inRange(row,range){return portion(row,range)>0;}
+  function meetingConflict(row,projects){
+    if(!Number.isFinite(row.start)||!Number.isFinite(row.end))return false;
+    return projects.some(p=>{
+      if(!p.meeting)return false;
+      const first=iso(new Date(row.start));
+      const start=p.from && p.from>first?p.from:first;
+      const candidates=[start,...p.breaks.filter(b=>b.back>=start && Date.parse(b.back+"T00:00")<row.end).map(b=>b.back)];
+      return candidates.some(firstDay=>{
+        const offset=(p.meeting.day-parseISO(firstDay).getDay()+7)%7;
+        const next=addDays(firstDay,offset);
+        return [next,addDays(next,7)].some(day=>{
+          const m=weeklyMeeting(p,day);return m && row.start<m.end && row.end>m.start;
+        });
+      });
+    });
+  }
+  function dayBank(p,start){
+    const limit=addDays(start,7);
+    const priorTarget=start<=weekStart(p.from)?0:targetBefore(p,start);
+    const previous=p.attended.filter(d=>d<start && inTerm(p,d)).length;
+    const thisWeek=p.attended.filter(d=>d>=start && d<limit && inTerm(p,d)).length;
+    return {opening:p.carry+previous-priorTarget,thisWeek};
+  }
+  function projectSummary(p,plans,logs,range,start){
+    const entries=logs.filter(r=>r.projectId===p.id);
+    const actual=sum(entries,range),planned=sum(plans.filter(r=>r.projectId===p.id),range);
+    const hours=ms=>esc(duration(ms));
+    const details=`${hours(actual)} logged · ${hours(planned)} planned this week`;
+    const decimal=n=>Number(n.toFixed(2)).toLocaleString();
+    if(p.mode==="budget"){
+      const used=p.carry+entries.reduce((t,r)=>t+(r.end-r.start)/hour,0);
+      const days=p.goal-used/8;
+      return {metric:`${decimal(Math.abs(days))} days ${days<0?"over budget":"left"}`,detail:`${decimal(used)}h used of ${decimal(p.goal*8)}h · 8h per day`,progress:used/(p.goal*8)};
+    }
+    if(p.mode==="weekly"){
+      const goal=eligibleDays(p,start)?p.goal:0;
+      const diff=goal-actual/hour;
+      const future=[Math.max(Date.now(),range[0]),range[1]];
+      const upcoming=sum(plans.filter(b=>b.projectId===p.id),future);
+      const toPlan=range[1]>Date.now()?` · ${hours(Math.max(0,diff*hour-upcoming))} still to schedule`:"";
+      return {metric:`${hours(Math.abs(diff)*hour)} ${diff<0?"above target":"left this week"}`,detail:`${hours(actual)} of ${decimal(goal)}h logged · ${hours(planned)} planned${toPlan}`,progress:goal?actual/(goal*hour):0};
+    }
+    if(p.mode==="visits"){
+      const bank=dayBank(p,start);
+      const weekTarget=Math.min(p.goal,eligibleDays(p,start));
+      const visits=new Set(p.attended.filter(d=>d>=start && d<addDays(start,7)));
+      for(const b of plans){
+        const day=iso(new Date(b.start));
+        if(b.visit && b.projectId===p.id && activeOn(p,day) && day>=start && day<addDays(start,7))visits.add(day);
+      }
+      const projected=bank.opening+visits.size-weekTarget;
+      const need=weekTarget ? Math.max(0,weekTarget-bank.opening-bank.thisWeek) : 0;
+      return {metric:`${decimal(need)} workday${need===1?"":"s"} to cover`,detail:`${decimal(bank.opening)} days carried into this week · ${bank.thisWeek} attended · ${weekTarget} due this week · projected carry ${decimal(projected)} days with planned visits`};
+    }
+    return {metric:hours(actual)+" this week",detail:details};
+  }
+  function projectsView(){
+    const start=weekStart(selected),range=bounds(start,7),logs=tracked(),plans=plannedWeek(start);
+    const cards=state.projects.map(p=>{
+      const s=projectSummary(p,plans,logs,range,start);
+      const ended=p.until && p.until<start;
+      return `<article class="panel project-card"><div class="sectionhead"><div><p class="eyebrow">${esc(projectModes[p.mode])}</p><h2>${esc(p.name)}</h2></div>${action("project-edit","Edit","textbtn","",p.id)}</div>
+      <div class="metric">${ended?"Ended "+esc(formatDate(p.until,{month:"short",day:"numeric"})):s.metric}</div>
+      ${s.progress===undefined?"":`<progress aria-label="Project progress" max="1" value="${clamp(s.progress,0,1)}"></progress>`}
+      <p class="muted">${s.detail}</p>${p.note?`<p class="muted project-note">${esc(p.note)}</p>`:""}
+      ${p.meeting?`<p class="muted">Weekly meeting · ${["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][p.meeting.day]} ${esc(p.meeting.at)} · ${p.meeting.minutes} min</p>`:""}
+      <div class="actions">${state.running?"":action("project-start","Start timer","btn","play",p.id)}${action("project-log","Log time","btn","",p.id)}
+      ${p.shift?action("project-shift","Plan workday","btn","",p.id):action("project-plan","Plan block","btn","",p.id)}
+      ${action("project-calendar","Calendar","textbtn","",p.id)}
+      ${p.mode==="visits"?action("attendance","Attendance","btn","",p.id):""}</div></article>`;
+    }).join("");
+    return `<div class="between projects-head"><div class="actions"><strong>Week of ${esc(formatDate(start,{month:"short",day:"numeric"}))}</strong>${weekArrows()}</div>${action("project-new","Add project","btn primary","plus")}</div>
+      <div class="project-list">${cards||'<section class="panel"><h2>Track a project</h2><p class="muted">Set a weekly target, track a contract in eight-hour days, or log time as you go.</p></section>'}</div>`;
+  }
+  function editProject(existing){
+    const p=existing||{id:uid(),name:"",mode:"flex",category:"Work",goal:0,carry:0,from:"",until:"",note:"",attended:[],breaks:[],meeting:null,shift:null};
+    const fields=[
+      {key:"name",label:"Project name",value:p.name,span:true},
+      {key:"mode",label:"Tracking method",type:"select",value:p.mode,options:Object.entries(projectModes).map(([value,label])=>({value,label}))},
+      {key:"goal",label:"Target (hours/week, contract days, or days/week)",type:"number",value:p.goal},
+      {key:"category",label:"Default category",type:"select",options:categories,value:p.category},
+      {key:"carry",label:"Opening balance (used hours for contracts, banked days for workdays)",type:"number",value:p.carry},
+      {key:"from",label:"Starts (Monday for a day bank)",type:"date",value:p.from},
+      {key:"until",label:"Ends (optional)",type:"date",value:p.until},
+      {key:"note",label:"Notes",value:p.note,span:true}
+    ];
+    function draft(v){return {...p,...v,name:v.name.trim()};}
+    openModal({title:existing?"Edit project":"Add project",fields,validate:v=>projectIssue(draft(v)),
+      extraBody:existing?`<div class="actions">${action("project-routine","Workday & meeting times","textbtn","",p.id)}</div>`:"",
+      onConfirm:v=>change(s=>{
+        const i=s.projects.findIndex(row=>row.id===p.id);
+        if(existing && JSON.stringify(s.projects[i])!==JSON.stringify(p))return "This project changed. Reopen it to edit.";
+        if(i<0)s.projects.push(draft(v));else s.projects[i]=draft(v);
+      },"Project saved")});
+  }
+  function editRoutine(p){
+    const days=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+    const fields=[{key:"weekday",label:"Weekly meeting",type:"select",options:["None",...days],value:p.meeting?days[p.meeting.day]:"None"},
+      {key:"at",label:"Meeting time",type:"time",value:p.meeting?.at||""},{key:"minutes",label:"Meeting minutes",type:"number",value:p.meeting?.minutes||60},
+      ...["Leave home","Work begins","Work ends","Arrive home"].map((label,i)=>({key:"shift"+i,label,type:"time",value:p.shift?.[i]||""}))];
+    function draft(v){
+      const shift=[v.shift0,v.shift1,v.shift2,v.shift3];
+      return {...p,meeting:v.weekday==="None"?null:{day:days.indexOf(v.weekday),at:v.at,minutes:v.minutes},shift:shift.some(Boolean)?shift:null};
+    }
+    openModal({title:"Workday & meeting times",message:"Leave the four workday times empty for projects without a commute.",fields,
+      validate:v=>projectIssue(draft(v)),onConfirm:v=>change(s=>{
+        const i=s.projects.findIndex(x=>x.id===p.id);
+        if(JSON.stringify(s.projects[i])!==JSON.stringify(p))return "Reopen this project to edit the latest schedule.";
+        if(s.blocks.some(b=>meetingConflict(b,[draft(v)])))return "The weekly meeting overlaps a planned block. Adjust the block first.";
+        s.projects[i]=draft(v);
+      },"Routine saved")});
+  }
+  function bookShift(p){
+    const [depart,begin,end,home]=p.shift;
+    function rows(day){
+      const parts=[["Outbound commute",depart,begin],["On site",begin,end],["Return commute",end,home]];
+      return parts.map(([name,a,b],i)=>({id:uid(),title:p.name+" · "+name,routineProjectId:p.id,visit:i===1,projectId:i===1?p.id:"",category:i===1?p.category:"Personal",start:Date.parse(day+"T"+a),end:Date.parse(day+"T"+b)}));
+    }
+    function issue(day,s){
+      if(!validDate(day)||!activeOn(p,day))return "Choose a project workday outside its breaks.";
+      if(rows(day).some(r=>s.blocks.some(b=>b.start<r.end && b.end>r.start)||meetingConflict(r,s.projects)))return "This workday or its commute overlaps your schedule.";
+    }
+    openModal({title:"Plan a workday",message:`${esc(p.name)} · Work ${begin}–${end}, away from home ${depart}–${home}.`,
+      fields:[{key:"day",label:"Workday",type:"date",value:selected}],validate:v=>issue(v.day,state),
+      onConfirm:v=>change(s=>{const bad=issue(v.day,s);if(bad)return bad;s.blocks.push(...rows(v.day));view="planner";selected=v.day;},"Workday and commute scheduled")});
+  }
+  function attendance(p){
+    const dates=p.attended.slice().sort().reverse();
+    openModal({title:"Record a day worked",message:`One completed visit credits one day to ${esc(p.name)}. Log the actual hours separately.`,
+      fields:[{key:"day",label:"Date attended",type:"date",value:selected}],extraBody:dates.length?`<details><summary>Recorded visits (${dates.length})</summary>${dates.map(day=>`<p>${esc(day)} ${action("attendance-remove","Remove","textbtn","",p.id+"|"+day)}</p>`).join("")}</details>`:"",
+      validate:v=>!validDate(v.day)||v.day>today()||!activeOn(p,v.day)?"Choose a completed date within this project.":"",
+      onConfirm:v=>change(s=>{const project=s.projects.find(x=>x.id===p.id);if(!project)return "Project changed.";if(project.attended.includes(v.day))return "That day is already recorded.";project.attended.push(v.day);},"Workday recorded")});
+  }
+  async function readSetupLink(){
+    const payload=new URLSearchParams(location.hash.slice(1)).get("setup");
+    if(!payload)return;
+    try{
+      const compressed=payload.startsWith("z.");
+      const raw=atob((compressed?payload.slice(2):payload).replace(/-/g,"+").replace(/_/g,"/"));
+      const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));
+      const decoded=compressed?await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).text():new TextDecoder().decode(bytes);
+      const data=JSON.parse(decoded);
+      const projects=readProjects(data);
+      history.replaceState(null,"",location.pathname+location.search);
+      openModal({title:"Add your projects",message:"Add these commitments to this browser. Existing projects, sessions and schedule blocks are kept.",
+        extraBody:`<ul>${projects.map(p=>`<li>${esc(p.name)} · ${esc(projectModes[p.mode])}</li>`).join("")}</ul>`,
+        confirmLabel:"Add projects",onConfirm:()=>change(s=>{
+          for(const p of projects)if(!s.projects.some(x=>x.id===p.id))s.projects.push(p);
+          view="projects";
+        },"Project setup complete")});
+    }catch{toast("This setup link could not be read.");}
+  }
+  function projectActions(){
+    return {
+      "project-new":()=>editProject(null),"project-edit":id=>editProject(projectById(id)),
+      "project-routine":id=>editRoutine(projectById(id)),"project-shift":id=>bookShift(projectById(id)),
+      "project-start":id=>{const p=projectById(id);begin(p.name,p.category,id);},
+      "project-log":id=>{const p=projectById(id);editInterval("sessions",null,p.category,p.name,id);},
+      "project-plan":id=>{const p=projectById(id);editInterval("blocks",null,p.category,p.name,id);},
+      "project-calendar":id=>calendar(projectById(id)),
+      "break-new":id=>breakEditor(projectById(id),null),
+      "break-edit":key=>{const [id,start]=key.split("|"),p=projectById(id);breakEditor(p,p.breaks.find(b=>b.start===start));},
+      "break-delete":key=>{const [id,start]=key.split("|");confirmAction({title:"Delete this break?",message:"Meetings and weekly targets will resume on these dates."},()=>change(s=>{
+        const p=s.projects.find(x=>x.id===id);if(p)p.breaks=p.breaks.filter(b=>b.start!==start);
+      },"Break removed"));},
+      attendance:id=>attendance(projectById(id)),
+      "attendance-remove":key=>{
+        const [id,day]=key.split("|");
+        confirmAction({title:"Remove this attendance day?",message:esc(day),confirmLabel:"Remove"},()=>change(s=>{
+          const p=s.projects.find(x=>x.id===id);if(p)p.attended=p.attended.filter(d=>d!==day);
+        },"Attendance updated"));
+      },
+      meeting:id=>{
+        const p=projectById(id),m=weeklyMeeting(p,selected);
+        if(!m)return;
+        const past=m.end<=Date.now();
+        openModal({title:m.title,message:`${timeOf(m.start)}–${timeOf(m.end)} · ${p.meeting.minutes} minutes planned. Log the actual time to count it toward this project.`,
+          confirmLabel:past?"Log meeting":"Done",onConfirm:()=>{if(past)editInterval("sessions",null,p.category,m.title,id,m);}});
+      }
+    };
+  }
+
   function validateBook(data){
     const validCore = r=>r && typeof r.id==="string" && r.id && typeof r.title==="string" && r.title.trim() && categories.includes(r.category) && Number.isFinite(r.start) && !isNaN(new Date(r.start));
     const validRow = r=>validCore(r) && Number.isFinite(r.end) && !isNaN(new Date(r.end)) && r.end>r.start;
     if(data?.version!==1 || !["blocks","sessions"].every(k=>Array.isArray(data[k]) && data[k].every(validRow) && new Set(data[k].map(r=>r.id)).size===data[k].length) || !(data.running===null || validCore(data.running))){
       throw new Error("This file does not contain a valid Tempo planner.");
     }
-    return {version:1,blocks:data.blocks,sessions:data.sessions,running:data.running};
+    return {version:1,projects:readProjects(data.projects ?? []),blocks:data.blocks,sessions:data.sessions,running:data.running};
   }
   let selected=today();
   let observedDay=selected;
   let observedMinute="";
   const APP={
     storeKey:"tempo.v1",
-    tabs:[{id:"planner",label:"Planner",ico:icon("planner")},{id:"log",label:"Time log",ico:icon("log")},{id:"week",label:"Week",ico:icon("week")}],
-    blank:()=>({version:1,blocks:[],sessions:[],running:null}),hydrate:validateBook,
+    tabs:[{id:"planner",label:"Planner",ico:icon("planner")},{id:"log",label:"Time log",ico:icon("log")},{id:"week",label:"Week",ico:icon("week")},{id:"projects",label:"Projects",ico:icon("data")}],
+    blank:()=>({version:1,projects:[],blocks:[],sessions:[],running:null}),hydrate:validateBook,
     renderView:screen,
     afterRender(){
       tick();
@@ -235,6 +508,8 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
     },
     afterBoot(){
       document.querySelector("#backup-tools").innerHTML=icon("data");
+      readSetupLink();
+      window.addEventListener("hashchange",readSetupLink);
       setInterval(()=>{
         if(observedDay!==today()){
           if(selected===observedDay)selected=today();
@@ -254,10 +529,11 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
   function screen(tab){
     observedMinute=dateField(Date.now());
     const week=weekStart(selected);
-    const title={planner:"Daily planner",log:"Time log",week:"Week in review"}[tab];
+    const title={planner:"Daily planner",log:"Time log",week:"Week in review",projects:"My projects"}[tab];
     const header=`<div class="headline"><div><p class="eyebrow">${esc(formatDate(selected,{weekday:"long",month:"long",day:"numeric"}))}</p><h1>${title}</h1></div>
       <label class="date-label btn" title="Choose a date">${icon("planner")}<span>${formatDate(selected,{month:"short",year:"numeric"})}</span>
       <input id="date-picker" type="date" aria-label="Choose a date" value="${selected}"></label></div>`;
+    if(tab==="projects")return header+projectsView();
     const range=tab==="week" ? bounds(week,7) : bounds(selected);
     return header+(tab==="week" ? "" : timerHero())+`<div class="columns">${tab==="week" ? weekly(week) : agenda(tab)}${balance(range,tab==="week")}</div>`;
   }
@@ -266,7 +542,7 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
     return `<section class="hero" aria-label="Session timer"><canvas class="dial" width="550" height="550" aria-hidden="true"></canvas>
       <div class="hero-info"><p class="eyebrow"><i class="statusdot"></i>${run?"Session in progress":"Session timer"}</p>
       <div class="figure" id="elapsed" role="timer">${stopwatch(run?Date.now()-run.start:0)}</div>
-      ${run?`<p class="hero-name">${esc(run.title)} · ${run.category}</p>`:""}
+      ${run?`<p class="hero-name">${esc(run.title)} · ${esc(projectName(run.projectId)||run.category)}</p>`:""}
       <div class="hero-control">${action(run?"stop":"start",run?"Stop & save":"Start timer","btn",run?"stop":"play")}
       ${action("new-session","Log time","btn subtle","plus")}</div></div></section>`;
   }
@@ -306,23 +582,25 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
     const start=weekStart(selected);
     return `<div class="weekstrip" aria-label="Days of the week">${Array.from({length:7},(_,n)=>{
       const d=addDays(start,n),sel=d===selected;
-      return `<button class="day ${sel?"sel":""}" data-act="select" data-id="${d}" aria-label="${formatDate(d,{dateStyle:"full"})}" aria-pressed="${sel}" ${items.some(i=>portion(i,bounds(d)))?"data-has":""}><span class="weekday">${dayName(d)}</span><b>${parseISO(d).getDate()}</b></button>`;
+      return `<button class="day ${sel?"sel":""}" data-act="select" data-id="${d}" aria-label="${formatDate(d,{dateStyle:"full"})}" aria-pressed="${sel}" ${items.some(i=>inRange(i,bounds(d)))?"data-has":""}><span class="weekday">${dayName(d)}</span><b>${parseISO(d).getDate()}</b></button>`;
     }).join("")}</div>`;
   }
   function rows(items,key,range){
     return items.map(i=>{
       const start=Math.max(range[0],i.start);
       const end=i.end>=range[1]?"24:00":timeOf(i.end);
-      return `<button class="entry" data-act="${i.live?"active":`edit-${key}`}" data-id="${esc(i.id)}"><span class="entry-time">${timeOf(start)}</span>${dot(i.category)}
-         <span class="entry-info"><strong>${esc(i.title)}</strong><small>${i.category} · ${i.live?"Running":`until ${end}`}</small></span><span class="entry-tail">${esc(duration(portion(i,range)))}</span></button>`;
+      return `<button class="entry" data-act="${i.meeting?"meeting":i.live?"active":`edit-${key}`}" data-id="${esc(i.meeting?i.projectId:i.id)}"><span class="entry-time">${timeOf(start)}</span>${dot(i.category)}
+         <span class="entry-info"><strong>${esc(i.title)}</strong><small>${key==="block" && projectById(i.routineProjectId||i.projectId)?.breaks.some(b=>selected>=b.start && selected<b.back)?"During project break · ":""}${esc(projectName(i.projectId)||i.category)} · ${i.live?"Running":i.meeting && i.start===i.end?"Meeting start":`until ${end}`}</small></span><span class="entry-tail">${i.meeting && i.start===i.end?"Weekly":esc(duration(portion(i,range)))}</span></button>`;
     }).join("");
   }
   function agenda(tab){
-    const plan=tab==="planner",items=plan?state.blocks:tracked(),range=bounds(selected);
-    const list=items.filter(i=>portion(i,range)>0).sort((a,b)=>a.start-b.start);
+    const plan=tab==="planner",items=plan?plannedWeek(weekStart(selected)):tracked(),range=bounds(selected);
+    const list=items.filter(i=>inRange(i,range)).sort((a,b)=>a.start-b.start);
+    const paused=plan?state.projects.filter(p=>inTerm(p,selected)&&onBreak(p,selected)):[];
+    const breaks=paused.length?`<p class="muted" style="margin-top:10px">${paused.map(p=>esc(p.name)+" · "+esc(p.breaks.find(b=>b.start<=selected&&selected<b.back).name)).join("<br>")}</p>`:"";
     const templates=[["Focus time","Work"],["Lunch break","Break"],["Personal time","Personal"]];
     return `<section class="panel"><div class="sectionhead"><h2>${plan?"Schedule":"Sessions"}</h2>${weekArrows()}</div>
-      ${weekstrip(items)}<div class="between listhead"><span class="kicker">${dayName(selected,"long")} · ${list.length} ${plan?"block":"session"}${list.length===1?"":"s"}</span>
+      ${weekstrip(items)}${breaks}<div class="between listhead"><span class="kicker">${dayName(selected,"long")} · ${list.length} ${plan?"block":"session"}${list.length===1?"":"s"}</span>
       ${action(plan?"new-block":"new-session",plan?"Add block":"Log time","textbtn","plus")}</div>
       ${list.length?rows(list,plan?"block":"session",range):`<div class="blank"><h3>${plan?"An open day":"No time logged"}</h3>
       <p>${plan?"Pick a starting point or add your own time block.":"Start the timer or log a session you’ve already finished."}</p>
@@ -331,14 +609,15 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
   function balance(range,week){
     const logs=tracked();
     return `<section class="panel balance"><h2>${week?"Weekly totals":"Day balance"}</h2>
-      <div class="stats"><div class="stat"><span class="label">Planned</span><b>${esc(duration(sum(state.blocks,range)))}</b></div><div class="stat"><span class="label">Tracked</span><b>${esc(duration(sum(logs,range)))}</b></div></div>
+      <div class="stats"><div class="stat"><span class="label">Planned</span><b>${esc(duration(sum(plannedWeek(weekStart(selected)),range)))}</b></div><div class="stat"><span class="label">Tracked</span><b>${esc(duration(sum(logs,range)))}</b></div></div>
       ${categories.map(cat=>`<div class="data-row"><span class="category">${dot(cat)}${cat} hours</span><b>${esc(duration(sum(logs.filter(i=>i.category===cat),range)))}</b></div>`).join("")}</section>`;
   }
   function weekly(start){
     const logs=tracked();
+    const plans=plannedWeek(start);
     const days=Array.from({length:7},(_,n)=>{
       const day=addDays(start,n),range=bounds(day);
-      return {day,plan:sum(state.blocks,range),actual:sum(logs,range)};
+      return {day,plan:sum(plans,range),actual:sum(logs,range)};
     });
     const max=Math.max(3600000,...days.flatMap(d=>[d.actual,d.plan]));
     return `<section class="panel"><div class="sectionhead"><h2>${formatDate(start,{month:"short",day:"numeric"})} – ${formatDate(addDays(start,6),{month:"short",day:"numeric"})}</h2>${weekArrows()}</div>
@@ -370,16 +649,19 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
     }
     return {start,end:start+(category==="Break"?30:60)*60000};
   }
-  function basicFields(title,category){
-    return [{key:"title",label:"Activity",value:title,placeholder:"What are you working on?",span:true},
+  function basicFields(title,category,projectId){
+    const fields=[{key:"title",label:"Activity",value:title,placeholder:"What are you working on?",span:true},
       {key:"category",label:"Category",type:"select",options:categories,value:category,span:true}];
+    if(state.projects.length)fields.push({key:"projectId",label:"Project",type:"select",span:true,
+      value:projectId||"",options:[{value:"",label:"Unassigned"},...state.projects.map(p=>({value:p.id,label:p.name}))]});
+    return fields;
   }
-  function begin(title="",category="Work"){
-    openModal({title:"Start a session",confirmLabel:"Start timer",fields:basicFields(title,category),
+  function begin(title="",category="Work",projectId=""){
+    openModal({title:"Start a session",confirmLabel:"Start timer",fields:basicFields(title,category,projectId),
       validate:v=>!v.title.trim() && "Give this session a name.",
       onConfirm:v=>change(s=>{
         if(s.running)return "A session is already running.";
-        s.running={id:uid(),title:v.title.trim(),category:v.category,start:Date.now()};
+        s.running={id:uid(),title:v.title.trim(),category:v.category,projectId:v.projectId||"",start:Date.now()};
         selected=today();
       },"Timer started")});
   }
@@ -394,24 +676,24 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
       s.running=null;selected=iso(new Date(end));view="log";
     },"Session saved");
   }
-  function editInterval(key,item=null,category="Work",title=""){
+  function editInterval(key,item=null,category="Work",title="",projectId="",preset=null){
     const plan=key==="blocks",kind=plan?"block":"session";
-    const slot=item||defaultSlot(key,category);
-    const fields=basicFields(item?.title||title,item?.category||category).concat(
+    const slot=item||preset||defaultSlot(key,category);
+    const fields=basicFields(item?.title||title,item?.category||category,item?.projectId||projectId).concat(
       ["start","end"].map(k=>({key:k,label:k==="start"?"Starts":"Ends",type:"datetime-local",span:true,value:dateField(slot[k])})));
     if(plan && !item)fields.push({key:"repeat",label:"Repeat",type:"select",value:"Once",
       options:["Once","Daily for 7 days","Weekly for 4 weeks"],span:true});
     function record(v){
       // Preserve seconds on clocked sessions when only their label changes.
       const stamp=k=>v[k]===dateField(slot[k])?slot[k]:Date.parse(v[k]);
-      return {id:item?.id||uid(),category:v.category,title:v.title.trim(),start:stamp("start"),end:stamp("end")};
+      return {...(item?.visit && v.projectId===item.projectId?{visit:true}:{}),...(item?.routineProjectId?{routineProjectId:item.routineProjectId}:{}),id:item?.id||uid(),category:v.category,projectId:v.projectId||"",title:v.title.trim(),start:stamp("start"),end:stamp("end")};
     }
     function conflict(row,s){
       if(!row.title)return "Give this activity a name.";
       if(!Number.isFinite(row.start)||!Number.isFinite(row.end)||row.end<=row.start)return "Choose an end after the start.";
       if(!plan && row.end>Date.now())return "Logged time must end in the past. Use a schedule block to plan ahead.";
       const overlaps=r=>r.id!==row.id && row.start<r.end && row.end>r.start;
-      if(s[key].some(overlaps) || (!plan && s.running && row.end>s.running.start))return `This overlaps another ${kind}. Adjust the times.`;
+      if((plan && meetingConflict(row,s.projects)) || s[key].some(overlaps) || (!plan && s.running && row.end>s.running.start))return `This overlaps another ${kind}. Adjust the times.`;
     }
     // Move both ends by local calendar days to keep a routine at the same
     // wall-clock time even when the clocks change between occurrences.
@@ -463,13 +745,14 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
     catch{return null;}
   }
   APP.actions={
+    ...projectActions(),
     home:()=>jump(today(),"planner"),prev:()=>jump(addDays(selected,-7)),next:()=>jump(addDays(selected,7)),
     select:day=>jump(day),"open-day":day=>jump(day,"planner"),
     "new-block":()=>editInterval("blocks"),"new-session":()=>editInterval("sessions"),
     template:cat=>editInterval("blocks",null,cat,{Work:"Focus time",Break:"Lunch break",Personal:"Personal time"}[cat]),
     "edit-block":id=>editInterval("blocks",state.blocks.find(r=>r.id===id)),
     "edit-session":id=>editInterval("sessions",state.sessions.find(r=>r.id===id)),
-    "track-block":id=>{const r=state.blocks.find(b=>b.id===id);if(r)begin(r.title,r.category);},
+    "track-block":id=>{const r=state.blocks.find(b=>b.id===id);if(r)begin(r.title,r.category,r.projectId);},
     "delete-block":id=>remove("blocks",id),"delete-session":id=>remove("sessions",id),
     start:()=>begin(),stop:finish,
     active:()=>openModal({title:state.running?.title||"Running session",message:"The timer continues when you close Tempo.",confirmLabel:"Stop & save",onConfirm:finish}),
