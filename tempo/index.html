@@ -1,0 +1,1182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#354238">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Tempo — Daily Planner &amp; Time Tracker</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="../icons/tempo-192.png">
+<link rel="apple-touch-icon" href="../icons/tempo-192.png">
+<style>
+:root {
+  color-scheme:light; --page:#f7f5ef; --surface:#fffdf8; --ink:#282c25; --dim:#686b60;
+  --line:#d6d6c9; --wash:#ebece2; --pine:#354238; --onpine:#f7f4e6; --clay:#ac5b39;
+  --work:#6b7c61; --personal:#bd815c; --break:#9c8eac;
+  --raised:var(--wash); --warn:var(--clay); --gain:var(--pine); --accent:var(--pine); --loss:#a83d29; --scrim:#18231b70; --rule-mid:var(--line);
+  --serif:Georgia,"Iowan Old Style",Palatino,serif; --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
+}
+@media(prefers-color-scheme:dark){
+  :root{color-scheme:dark;--page:#171c18;--surface:#202620;--ink:#f2efe2;--dim:#b3b8ab;--line:#404a3f;--wash:#2a342b;--pine:#b6c5a8;--onpine:#1c291f;--clay:#e8a381;--loss:#f69980;--work:#a4ba95;--personal:#dda17e;--break:#c6b1d8}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.45 var(--sans);-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:none;padding:0}
+button:hover{filter:brightness(.9)} button:disabled{cursor:default;opacity:.55}
+:focus-visible{outline:2px solid var(--clay);outline-offset:3px}
+h1,h2,h3,p{margin:0} h1,h2,h3{font-family:var(--serif);font-weight:400}
+h1{font-size:clamp(38px,5vw,60px);letter-spacing:-.055em;line-height:1.06}
+h2{font-size:28px;letter-spacing:-.045em;line-height:1.15}
+button svg,.svgicon{width:18px;height:18px;flex-shrink:0;vertical-align:middle}
+header{border-bottom:1px solid var(--line)}
+.topbar,.view{width:min(1112px,calc(100% - 80px));margin:auto}
+.topbar{display:flex;align-items:center;min-height:76px;gap:52px}
+.wordmark{display:flex;gap:9px;align-items:center;font:600 32px var(--serif);letter-spacing:-2px}
+.wordmark img{width:35px;height:35px;border-radius:11px}
+nav{display:flex;align-self:stretch;gap:25px}
+.tab{display:flex;align-items:center;justify-content:center;position:relative;gap:7px;font-weight:560;color:var(--dim);font-size:14px}
+.tab[aria-current]{color:var(--ink)}.tab[aria-current]::after{content:'';position:absolute;bottom:-1px;height:3px;left:0;right:0;background:var(--clay)}
+.ico{display:flex}.ico svg{width:16px;height:16px}
+.tools{margin-left:auto;display:flex;gap:12px;align-items:center}
+.label,.eyebrow,.weekday,.kicker{font:650 10px/1.4 var(--sans);text-transform:uppercase;letter-spacing:.13em}
+.eyebrow{color:var(--clay);display:flex;align-items:center;gap:8px;margin-bottom:9px}
+main{padding:38px 0 60px}
+.headline,.sectionhead,.between,.actions,.hero-control,.data-row,.chip,.btn,.date-label,.category{display:flex;align-items:center;gap:10px}
+.headline,.between,.sectionhead,.data-row{justify-content:space-between}
+.headline{margin-bottom:25px}
+.btn,.iconbtn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--line);background:var(--surface);border-radius:7px;font-size:13px;font-weight:600;min-height:40px;padding:8px 13px}
+.btn.primary{background:var(--pine);color:var(--onpine);border-color:var(--pine)}
+.btn.danger{background:var(--loss);color:white;border-color:transparent}
+.iconbtn{width:40px;padding:0}.iconbtn svg{width:17px}
+.date-label{position:relative;font-size:13px;color:var(--dim)}
+.date-label input{cursor:pointer;position:absolute;inset:0;opacity:0;width:100%;height:100%}
+.date-label{white-space:nowrap}.date-label svg{width:16px;height:16px;flex:none}.date-label:focus-within{outline:2px solid var(--clay)}
+.hero{position:relative;isolation:isolate;overflow:hidden;border-radius:14px;background:#344338;color:#f7f3e4;padding:25px 30px 26px;margin-bottom:31px;min-height:202px}
+.hero .eyebrow{color:#d5ddc7;margin:0;letter-spacing:.16em}
+.hero .statusdot{height:7px;width:7px;border-radius:100%;background:#eeb38b}
+.figure{font:normal clamp(50px,6.5vw,82px)/1.05 var(--serif);letter-spacing:-.045em;font-variant-numeric:tabular-nums;margin:9px 0 16px}
+.hero-control{flex-wrap:wrap}.hero-control .btn{background:#f2eddc;color:#304034;border:0}
+.hero-control .subtle{background:transparent;color:#f2eedf;border:1px solid #a0ad9d}
+.hero-info{position:relative;max-width:68%}
+.hero-name{color:#e2e6d8;overflow-wrap:anywhere;font-size:13px;margin:-8px 0 14px}
+.dial{position:absolute;z-index:-1;right:2.4%;top:50%;width:275px;height:275px;transform:translateY(-50%)}
+.columns{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(260px,1fr);gap:25px;align-items:start}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:22px;min-width:0}
+.sectionhead{margin-bottom:17px}.sectionhead h2{font-size:26px}
+.weekstrip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;border-block:1px solid var(--line);padding:8px 0}
+.day{min-height:60px;border-radius:6px;display:flex;flex-direction:column;justify-content:center;align-items:center;color:var(--dim);position:relative}
+.day b{font:22px var(--serif);color:var(--ink)}.day.sel{color:var(--onpine);background:var(--pine)}.day.sel b{color:inherit}
+.day[data-has]::before{content:'';position:absolute;bottom:3px;width:4px;height:4px;background:currentColor;border-radius:50%}
+.weekday{font-size:9px}.day:not(.sel):hover,.template:hover,.entry:hover,.textbtn:hover{background:var(--wash)}
+.step{display:flex;align-items:center;gap:4px}.step button{width:31px;height:34px;display:grid;place-items:center;border-radius:5px}
+.step button:hover{background:var(--wash)}.date-compact{font-size:13px;color:var(--dim);margin-left:4px}
+.listhead{margin:19px 0 14px;color:var(--dim)}.listhead .kicker{color:var(--dim)}
+.textbtn{display:inline-flex;align-items:center;gap:4px;color:var(--clay);font-size:13px;font-weight:650;padding:6px;border-radius:4px}.textbtn svg{width:15px}
+.blank{padding:18px 0 12px}.blank p,.hint,.muted{color:var(--dim);font-size:13px}.blank h3{font-size:21px;margin-bottom:4px}
+.templates{display:flex;gap:7px;flex-wrap:wrap;margin-top:15px}
+.template,.chip{padding:6px 10px;border:1px solid var(--line);border-radius:20px;color:var(--dim);background:var(--surface);font-size:12px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--work);flex-shrink:0}.dot.personal{background:var(--personal)}.dot.break{background:var(--break)}
+.template .dot{margin-right:6px}
+.entry{display:flex;gap:13px;align-items:center;text-align:left;width:100%;padding:13px 0;border-top:1px solid var(--line)}
+.entry-time{font-size:13px;font-variant-numeric:tabular-nums;min-width:44px;color:var(--dim)}.entry-info{min-width:0;flex:1}
+.entry strong,.entry small{display:block}.entry strong{font-size:15px;overflow-wrap:anywhere}.entry small{color:var(--dim);font-size:12px}
+.entry-tail{color:var(--dim);font-size:12px;white-space:nowrap}
+.balance{background:var(--wash)}
+.stats{display:grid;grid-template-columns:1fr 1fr;margin:18px 0 16px}
+.stat + .stat{border-left:1px solid var(--line);padding-left:24px}.stat .label{color:var(--dim)}
+.stat b{display:block;font:32px/1.15 var(--serif);letter-spacing:-.05em;margin-top:4px}
+.data-row{font-size:13px;border-top:1px solid var(--line);padding:10px 0}.data-row:last-child{padding-bottom:0}.data-row b{font-weight:550}
+.entry-list{min-width:0}.entry-list .entry:first-child{border-top:0}
+.bar-row{display:grid;grid-template-columns:42px 1fr 72px;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 0;border-top:1px solid var(--line);font-size:13px}
+.bar-row .tail{text-align:right}.tracks{display:grid;gap:4px}.tracks i{display:block;min-height:7px;border-radius:2px}
+.chartkey{display:flex;gap:16px;font-size:12px;color:var(--dim);margin-bottom:17px}
+.planned{background:#bcbca9}.logged{background:var(--work)}.chartkey i{display:inline-block;width:13px;height:7px;margin-right:4px}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.field{display:grid;gap:4px}.field.wide{grid-column:1/-1}.field[hidden]{display:none}
+input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--page)}
+.modal h3{font-size:24px}.modal .label{color:var(--dim)}
+:focus-visible{outline-offset:2px}.tip{display:none}
+  /* ---- modal ---- */
+  .scrim {
+    position: fixed; inset: 0; z-index: 100; background: var(--scrim);
+    display: grid; place-items: center; padding: 1rem; overflow-y: auto;
+  }
+  .modal {
+    background: var(--surface); border: 1px solid var(--rule-mid); border-radius: 14px;
+    box-shadow: 0 24px 60px -20px rgba(0,0,0,0.5); width: 100%; max-width: 440px; margin: auto;
+  }
+  .modal-head { padding: 1.1rem 1.25rem 0.6rem; }
+  .modal-head h3 { font-size: 1.1rem; }
+  .modal-head p { margin: 0.35rem 0 0; font-size: 0.85rem; color: var(--dim); line-height: 1.5; }
+  .modal-body { padding: 0.5rem 1.25rem 0.3rem; }
+  /* A refused form says so here, beside the button that refused it. It used to
+     go to a toast at the foot of the page, in the same channel as every
+     routine success. */
+  .modal-bad {
+    margin: 0; padding: 0.55rem 1.25rem 0; color: var(--loss);
+    font-size: 0.86rem; line-height: 1.45;
+  }
+  .modal-foot { display: flex; justify-content: flex-end; gap: 0.5rem; padding: 1rem 1.25rem 1.15rem; flex-wrap: wrap; }
+
+  /* ---- toast ---- */
+  .toasts {
+    position: fixed; z-index: 120; left: 50%; transform: translateX(-50%);
+    bottom: calc(1.1rem + env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; gap: 0.5rem; width: min(420px, calc(100vw - 2rem));
+  }
+  .toast {
+    display: flex; align-items: center; gap: 0.75rem;
+    background: var(--ink); color: var(--page);
+    padding: 0.65rem 0.75rem 0.65rem 0.95rem; border-radius: 9px; font-size: 0.84rem;
+    box-shadow: 0 14px 34px -14px rgba(0,0,0,0.6);
+  }
+  .toast span { flex: 1; }
+  .toast button {
+    color: var(--page); font-weight: 700; font-size: 0.8rem;
+    padding: 0.3rem 0.55rem; border-radius: 6px; border: 1px solid rgba(255,255,255,0.28);
+  }
+  .toast button:hover { background: rgba(255,255,255,0.14); }
+
+  .alarm {
+    position: fixed; left: 0; right: 0; top: 0; z-index: 70;
+    padding: 0.6rem 0.9rem 0; pointer-events: none;
+  }
+  /* The one-line shape, for the alarm that stands while you keep working. */
+  .alarm-box.thin {
+    display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;
+    padding: 0.5rem 0.7rem;
+  }
+  .alarm-box.thin b { display: inline; flex: 0 0 auto; }
+  .alarm-box.thin span { flex: 1; min-width: 12rem; font-size: 0.82rem; }
+  .alarm-box {
+    background: var(--surface); border: 1px solid var(--warn);
+    border-left: 4px solid var(--warn); border-radius: 12px;
+    padding: 0.85rem 1rem; box-shadow: 0 16px 34px -22px #000;
+    pointer-events: auto; max-width: 46rem; margin: 0 auto;
+  }
+  .alarm-box b { display: block; color: var(--ink); font-size: 0.95rem; }
+  .alarm-box p { margin: 0.35rem 0 0.7rem; font-size: 0.84rem; line-height: 1.55; }
+  .alarm-acts { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+@media(max-width:760px){
+  .topbar,.view{width:calc(100% - 32px)}.topbar{min-height:58px;gap:15px}.wordmark{font-size:27px}.wordmark img{width:30px;height:30px}
+  nav{position:fixed;z-index:10;bottom:0;left:0;right:0;background:var(--surface);border-top:1px solid var(--line);padding:4px 10px calc(4px + env(safe-area-inset-bottom));gap:0;justify-content:space-around}
+  .tab{flex:1;flex-direction:column;gap:3px;min-height:48px;font-size:11px}.tab[aria-current]{color:var(--clay)}.tab[aria-current]::after{display:none}
+  main{padding:24px 0 calc(90px + env(safe-area-inset-bottom))}.headline{margin-bottom:17px}.hero{padding:20px;margin-bottom:17px;min-height:175px}
+  .columns{grid-template-columns:1fr;gap:14px}.panel{padding:17px}.toasts{bottom:calc(64px + env(safe-area-inset-bottom))}
+  .dial{width:195px;height:195px;right:-42px}.hero-info{max-width:80%}.hero-control{gap:6px}.hero-control .btn{padding:8px 10px}
+  .sectionhead{margin-bottom:12px}.entry-tail{font-size:11px}.fields input,.fields select{font-size:16px}
+}
+@media(max-width:400px){.day b{font-size:20px}.weekday{font-size:8px}.dial{right:-66px}.figure{font-size:46px}.date-label{padding:7px}.sectionhead h2{font-size:23px}}
+</style>
+</head>
+<body>
+<header><div class="topbar"><button class="wordmark" data-act="home" aria-label="Tempo, today's planner"><img src="../icons/tempo-192.png" alt="">Tempo</button><nav id="nav" aria-label="Main navigation"></nav><div class="tools"><button id="backup-tools" class="iconbtn" data-act="data" aria-label="Data and backups"></button></div></div></header>
+<main id="view" class="view"></main>
+<div id="alarm" class="alarm" role="alert"></div><div id="toasts" class="toasts" role="status"></div><div id="overlay"></div><div id="tip" class="tip"></div>
+<script>
+(function () {
+'use strict';
+  const categories = ["Work", "Personal", "Break"];
+  const paths = {
+    planner: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-14 4h3"/>',
+    log: '<circle cx="12" cy="12" r="8.5"/><path d="M12 6v6l4 2"/>',
+    week: '<path d="M4 20h16M6 16v-5m6 5V4m6 12V8"/>',
+    data: '<path d="m3 7 9-4 9 4-9 4-9-4Zm0 5 9 4 9-4M3 17l9 4 9-4"/>',
+    left: '<path d="m14 6-6 6 6 6"/>', right:'<path d="m10 6 6 6-6 6"/>',
+    play:'<path d="m7 4 13 8-13 8z" fill="currentColor" stroke="none"/>',
+    stop:'<rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" stroke="none"/>',
+    plus:'<path d="M12 5v14M5 12h14"/>'
+  };
+  function icon(name){return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${paths[name]}</svg>`;}
+  function action(name,label,style="btn",glyph="",id=""){
+    return `<button class="${style}" data-act="${name}" data-id="${esc(id)}">${glyph ? icon(glyph) : ""}${esc(label)}</button>`;
+  }
+  function formatDate(day,options){return parseISO(day).toLocaleDateString(undefined,options);}
+  function dateField(stamp){const d=new Date(stamp);return `${iso(d)}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;}
+  function timeOf(stamp){return new Date(stamp).toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit",hour12:false});}
+  function duration(ms){
+    if(ms>0 && ms<60000)return "<1m";
+    const minutes=Math.round(ms/60000);
+    const hours=Math.floor(minutes/60),remainder=minutes%60;
+    return hours ? `${hours}h${remainder ? ` ${remainder}m` : ""}` : `${minutes}m`;
+  }
+  function stopwatch(ms){
+    const seconds=Math.max(0,Math.floor(ms/1000));
+    return [Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(pad2).join(":");
+  }
+  function bounds(day,days=1){return [parseISO(day).getTime(),parseISO(addDays(day,days)).getTime()];}
+  function portion(item,[from,to]){return Math.max(0, Math.min(item.end,to)-Math.max(item.start,from));}
+  function sum(items,range){return items.reduce((total,item)=>total+portion(item,range),0);}
+  function dot(category){return `<i aria-hidden="true" class="dot ${category.toLowerCase()}"></i>`;}
+  function validateBook(data){
+    const validCore = r=>r && typeof r.id==="string" && r.id && typeof r.title==="string" && r.title.trim() && categories.includes(r.category) && Number.isFinite(r.start) && !isNaN(new Date(r.start));
+    const validRow = r=>validCore(r) && Number.isFinite(r.end) && !isNaN(new Date(r.end)) && r.end>r.start;
+    if(data?.version!==1 || !["blocks","sessions"].every(k=>Array.isArray(data[k]) && data[k].every(validRow) && new Set(data[k].map(r=>r.id)).size===data[k].length) || !(data.running===null || validCore(data.running))){
+      throw new Error("This file does not contain a valid Tempo planner.");
+    }
+    return {version:1,blocks:data.blocks,sessions:data.sessions,running:data.running};
+  }
+  let selected=today();
+  let observedDay=selected;
+  let observedMinute="";
+  const APP={
+    storeKey:"tempo.v1",
+    tabs:[{id:"planner",label:"Planner",ico:icon("planner")},{id:"log",label:"Time log",ico:icon("log")},{id:"week",label:"Week",ico:icon("week")}],
+    blank:()=>({version:1,blocks:[],sessions:[],running:null}),hydrate:validateBook,
+    renderView:screen,
+    afterRender(){
+      tick();
+      const picker=document.querySelector("#date-picker");
+      if(picker){
+        picker.onchange=()=>{if(picker.value){selected=picker.value;render();}};
+        picker.onclick=()=>{try{picker.showPicker?.();}catch{/* The native field remains available. */}};
+      }
+    },
+    afterBoot(){
+      document.querySelector("#backup-tools").innerHTML=icon("data");
+      setInterval(()=>{
+        if(observedDay!==today()){
+          if(selected===observedDay)selected=today();
+          observedDay=today();render();
+        }else if(state.running && observedMinute!==dateField(Date.now()))render();
+        else tick();
+      },1000);
+      window.addEventListener("storage",e=>{
+        if(e.key===APP.storeKey || e.key===null){state=loadState(APP.blank);render();alarmPaint();}
+      });
+    },
+    actions:{}
+  };
+  function tracked(){
+    return state.running ? [...state.sessions,{...state.running,end:Date.now(),live:true}] : state.sessions;
+  }
+  function screen(tab){
+    observedMinute=dateField(Date.now());
+    const week=weekStart(selected);
+    const title={planner:"Daily planner",log:"Time log",week:"Week in review"}[tab];
+    const header=`<div class="headline"><div><p class="eyebrow">${esc(formatDate(selected,{weekday:"long",month:"long",day:"numeric"}))}</p><h1>${title}</h1></div>
+      <label class="date-label btn" title="Choose a date">${icon("planner")}<span>${formatDate(selected,{month:"short",year:"numeric"})}</span>
+      <input id="date-picker" type="date" aria-label="Choose a date" value="${selected}"></label></div>`;
+    const range=tab==="week" ? bounds(week,7) : bounds(selected);
+    return header+(tab==="week" ? "" : timerHero())+`<div class="columns">${tab==="week" ? weekly(week) : agenda(tab)}${balance(range,tab==="week")}</div>`;
+  }
+  function timerHero(){
+    const run=state.running;
+    return `<section class="hero" aria-label="Session timer"><canvas class="dial" width="550" height="550" aria-hidden="true"></canvas>
+      <div class="hero-info"><p class="eyebrow"><i class="statusdot"></i>${run?"Session in progress":"Session timer"}</p>
+      <div class="figure" id="elapsed" role="timer">${stopwatch(run?Date.now()-run.start:0)}</div>
+      ${run?`<p class="hero-name">${esc(run.title)} · ${run.category}</p>`:""}
+      <div class="hero-control">${action(run?"stop":"start",run?"Stop & save":"Start timer","btn",run?"stop":"play")}
+      ${action("new-session","Log time","btn subtle","plus")}</div></div></section>`;
+  }
+  function tick(){
+    const figure=document.getElementById("elapsed");
+    if(!figure)return;
+    if(state.running)figure.textContent=stopwatch(Date.now()-state.running.start);
+    const canvas=document.querySelector(".dial");
+    const date=new Date(),minute=date.getMinutes();
+    if(canvas.dataset.minute===String(minute))return;
+    canvas.dataset.minute=minute;
+    const ctx=canvas.getContext("2d"),tau=Math.PI*2;
+    ctx.clearRect(0,0,550,550);
+    ctx.save();ctx.translate(275,275);ctx.scale(2,2);
+    for(const r of [124,114,94,66]){
+      ctx.beginPath();ctx.arc(0,0,r,0,tau);ctx.strokeStyle=r===94?"#82947b":"#53664f";ctx.lineWidth=.7;ctx.stroke();
+    }
+    for(let i=0;i<60;i++){
+      const a=i*tau/60,major=i%5===0;
+      ctx.beginPath();ctx.moveTo(Math.sin(a)*(major?96:102),-Math.cos(a)*(major?96:102));ctx.lineTo(Math.sin(a)*110,-Math.cos(a)*110);
+      ctx.strokeStyle=major?"#c8cfb3":"#819377";ctx.lineWidth=major?2:1;ctx.stroke();
+    }
+    for(const [a,b,r,color] of [[-.42,.62,119,"#aebb96"],[.68,1.24,119,"#c39072"],[2.45,3.34,119,"#879779"]]){
+      ctx.beginPath();ctx.arc(0,0,r,a,b);ctx.strokeStyle=color;ctx.lineWidth=4;ctx.stroke();
+    }
+    ctx.lineCap="round";
+    for(const [angle,len,width,color] of [[(date.getHours()+minute/60)*tau/12,53,4,"#e3e4c9"],[minute*tau/60,85,2,"#edaa7e"]]){
+      ctx.beginPath();ctx.moveTo(-Math.sin(angle)*9,Math.cos(angle)*9);ctx.lineTo(Math.sin(angle)*len,-Math.cos(angle)*len);
+      ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke();
+    }
+    ctx.beginPath();ctx.arc(0,0,4,0,tau);ctx.fillStyle="#edaa7e";ctx.fill();ctx.restore();
+  }
+  function weekArrows(){
+    return `<div class="step"><button data-act="prev" aria-label="Previous week">${icon("left")}</button><button data-act="next" aria-label="Next week">${icon("right")}</button></div>`;
+  }
+  function weekstrip(items){
+    const start=weekStart(selected);
+    return `<div class="weekstrip" aria-label="Days of the week">${Array.from({length:7},(_,n)=>{
+      const d=addDays(start,n),sel=d===selected;
+      return `<button class="day ${sel?"sel":""}" data-act="select" data-id="${d}" aria-label="${formatDate(d,{dateStyle:"full"})}" aria-pressed="${sel}" ${items.some(i=>portion(i,bounds(d)))?"data-has":""}><span class="weekday">${dayName(d)}</span><b>${parseISO(d).getDate()}</b></button>`;
+    }).join("")}</div>`;
+  }
+  function rows(items,key,range){
+    return items.map(i=>{
+      const start=Math.max(range[0],i.start);
+      const end=i.end>=range[1]?"24:00":timeOf(i.end);
+      return `<button class="entry" data-act="${i.live?"active":`edit-${key}`}" data-id="${esc(i.id)}"><span class="entry-time">${timeOf(start)}</span>${dot(i.category)}
+         <span class="entry-info"><strong>${esc(i.title)}</strong><small>${i.category} · ${i.live?"Running":`until ${end}`}</small></span><span class="entry-tail">${esc(duration(portion(i,range)))}</span></button>`;
+    }).join("");
+  }
+  function agenda(tab){
+    const plan=tab==="planner",items=plan?state.blocks:tracked(),range=bounds(selected);
+    const list=items.filter(i=>portion(i,range)>0).sort((a,b)=>a.start-b.start);
+    const templates=[["Focus time","Work"],["Lunch break","Break"],["Personal time","Personal"]];
+    return `<section class="panel"><div class="sectionhead"><h2>${plan?"Schedule":"Sessions"}</h2>${weekArrows()}</div>
+      ${weekstrip(items)}<div class="between listhead"><span class="kicker">${dayName(selected,"long")} · ${list.length} ${plan?"block":"session"}${list.length===1?"":"s"}</span>
+      ${action(plan?"new-block":"new-session",plan?"Add block":"Log time","textbtn","plus")}</div>
+      ${list.length?rows(list,plan?"block":"session",range):`<div class="blank"><h3>${plan?"An open day":"No time logged"}</h3>
+      <p>${plan?"Pick a starting point or add your own time block.":"Start the timer or log a session you’ve already finished."}</p>
+      ${plan?`<div class="templates">${templates.map(([name,cat])=>`<button class="template" data-act="template" data-id="${cat}">${dot(cat)}${name}</button>`).join("")}</div>`:""}</div>`}</section>`;
+  }
+  function balance(range,week){
+    const logs=tracked();
+    return `<section class="panel balance"><h2>${week?"Weekly totals":"Day balance"}</h2>
+      <div class="stats"><div class="stat"><span class="label">Planned</span><b>${esc(duration(sum(state.blocks,range)))}</b></div><div class="stat"><span class="label">Tracked</span><b>${esc(duration(sum(logs,range)))}</b></div></div>
+      ${categories.map(cat=>`<div class="data-row"><span class="category">${dot(cat)}${cat} hours</span><b>${esc(duration(sum(logs.filter(i=>i.category===cat),range)))}</b></div>`).join("")}</section>`;
+  }
+  function weekly(start){
+    const logs=tracked();
+    const days=Array.from({length:7},(_,n)=>{
+      const day=addDays(start,n),range=bounds(day);
+      return {day,plan:sum(state.blocks,range),actual:sum(logs,range)};
+    });
+    const max=Math.max(3600000,...days.flatMap(d=>[d.actual,d.plan]));
+    return `<section class="panel"><div class="sectionhead"><h2>${formatDate(start,{month:"short",day:"numeric"})} – ${formatDate(addDays(start,6),{month:"short",day:"numeric"})}</h2>${weekArrows()}</div>
+      <div class="chartkey"><span><i class="planned"></i>Planned</span><span><i class="logged"></i>Tracked</span></div>
+      ${days.map(d=>`<button class="bar-row" data-act="open-day" data-id="${d.day}" aria-label="${dayName(d.day,"long")}, ${esc(duration(d.plan))} planned, ${esc(duration(d.actual))} tracked"><b>${dayName(d.day)}</b>
+      <span class="tracks"><i class="planned" style="width:${d.plan/max*100}%"></i><i class="logged" style="width:${d.actual/max*100}%"></i></span>
+      <span class="tail">${esc(duration(d.actual))}</span></button>`).join("")}</section>`;
+  }
+  // Reload inside a same-origin lock so an action from a second tab cannot
+  // overwrite an unrelated change or finish the same timer twice.
+  function change(edit,message){
+    const write=()=>{
+      if(!bookTrouble.unsaved)state=loadState(APP.blank);
+      if(bookTrouble.unread){alarmPaint();return;}
+      const issue=edit(state);
+      if(!issue)save();
+      render();toast(issue||message);
+    };
+    if(navigator.locks)return navigator.locks.request(APP.storeKey,write);
+    write();
+  }
+  function jump(day,tab=view){selected=day;view=tab;render();}
+  function defaultSlot(key,category){
+    const clock={Work:"09:00",Break:"12:00",Personal:"18:00"}[category];
+    let start=Date.parse(`${selected}T${clock}`);
+    if(key==="sessions"){
+      const end=Math.min(bounds(selected)[1]-60000,Date.now());
+      start=Math.floor(end/60000)*60000-3600000;
+    }
+    return {start,end:start+(category==="Break"?30:60)*60000};
+  }
+  function basicFields(title,category){
+    return [{key:"title",label:"Activity",value:title,placeholder:"What are you working on?",span:true},
+      {key:"category",label:"Category",type:"select",options:categories,value:category,span:true}];
+  }
+  function begin(title="",category="Work"){
+    openModal({title:"Start a session",confirmLabel:"Start timer",fields:basicFields(title,category),
+      validate:v=>!v.title.trim() && "Give this session a name.",
+      onConfirm:v=>change(s=>{
+        if(s.running)return "A session is already running.";
+        s.running={id:uid(),title:v.title.trim(),category:v.category,start:Date.now()};
+        selected=today();
+      },"Timer started")});
+  }
+  function finish(){
+    const id=state.running?.id;
+    if(!id)return;
+    change(s=>{
+      if(s.running?.id!==id)return "This timer has already changed.";
+      const end=Date.now();
+      if(end<=s.running.start)return "The clock is earlier than this session’s start.";
+      s.sessions.push({...s.running,end});
+      s.running=null;selected=iso(new Date(end));view="log";
+    },"Session saved");
+  }
+  function editInterval(key,item=null,category="Work",title=""){
+    const plan=key==="blocks",kind=plan?"block":"session";
+    const slot=item||defaultSlot(key,category);
+    const fields=basicFields(item?.title||title,item?.category||category).concat(
+      ["start","end"].map(k=>({key:k,label:k==="start"?"Starts":"Ends",type:"datetime-local",span:true,value:dateField(slot[k])})));
+    if(plan && !item)fields.push({key:"repeat",label:"Repeat",type:"select",value:"Once",
+      options:["Once","Daily for 7 days","Weekly for 4 weeks"],span:true});
+    function record(v){
+      // Preserve seconds on clocked sessions when only their label changes.
+      const stamp=k=>v[k]===dateField(slot[k])?slot[k]:Date.parse(v[k]);
+      return {id:item?.id||uid(),category:v.category,title:v.title.trim(),start:stamp("start"),end:stamp("end")};
+    }
+    function conflict(row,s){
+      if(!row.title)return "Give this activity a name.";
+      if(!Number.isFinite(row.start)||!Number.isFinite(row.end)||row.end<=row.start)return "Choose an end after the start.";
+      if(!plan && row.end>Date.now())return "Logged time must end in the past. Use a schedule block to plan ahead.";
+      const overlaps=r=>r.id!==row.id && row.start<r.end && row.end>r.start;
+      if(s[key].some(overlaps) || (!plan && s.running && row.end>s.running.start))return `This overlaps another ${kind}. Adjust the times.`;
+    }
+    // Move both ends by local calendar days to keep a routine at the same
+    // wall-clock time even when the clocks change between occurrences.
+    function occurrences(row,repeat){
+      const count=repeat==="Daily for 7 days"?7:repeat==="Weekly for 4 weeks"?4:1;
+      const stride=repeat==="Weekly for 4 weeks"?7:1;
+      const shift=(stamp,days)=>{
+        const date=new Date(stamp);
+        date.setDate(date.getDate()+days);
+        return date.getTime();
+      };
+      return Array.from({length:count},(_,index)=>index===0?row:{
+        ...row,id:uid(),start:shift(row.start,index*stride),end:shift(row.end,index*stride)
+      });
+    }
+    function batchIssue(batch,s){
+      for(let n=0;n<batch.length;n++){
+        const issue=conflict(batch[n],s);
+        if(issue)return batch.length===1 || !Number.isFinite(batch[n].start)?issue:formatDate(iso(new Date(batch[n].start)),{month:"short",day:"numeric"})+" · "+issue;
+        if(n && batch[n].start<batch[n-1].end)return "The repeated blocks overlap each other.";
+      }
+    }
+    const unchanged=s=>!item || JSON.stringify(s[key].find(r=>r.id===item.id))===JSON.stringify(item);
+    openModal({title:item?`Edit ${kind}`:plan?"Add schedule block":"Log time",fields,confirmLabel:plan?"Save block":"Save session",
+      extraBody:item?`<div class="actions" style="margin-top:12px">${plan&&!state.running?action("track-block","Start timer","textbtn","play",item.id):""}${action("delete-"+kind,"Delete "+kind,"textbtn","",item.id)}</div>`:"",
+      validate:v=>batchIssue(occurrences(record(v),v.repeat),state),
+      onConfirm:v=>{
+        const row=record(v),batch=occurrences(row,v.repeat);
+        change(s=>{
+          if(!unchanged(s))return "This entry changed in another tab. Reopen it to edit.";
+          const problem=batchIssue(batch,s);
+          if(problem)return problem;
+          if(item)s[key][s[key].findIndex(r=>r.id===item.id)]=row;
+          else s[key].push(...batch);
+          selected=iso(new Date(row.start));view=plan?"planner":"log";
+        },plan?"Schedule block saved":"Session saved");
+      }});
+  }
+  function remove(key,id){
+    const row=state[key].find(r=>r.id===id);
+    if(!row)return;
+    confirmAction({title:"Delete this entry?",message:esc(row.title),confirmLabel:"Delete entry"},()=>change(s=>{
+      if(!s[key].some(r=>r.id===id))return "This entry was already removed.";
+      s[key]=s[key].filter(r=>r.id!==id);
+    },"Entry deleted"));
+  }
+  function describe(data){
+    try{validateBook(data);return `${data.blocks.length} schedule blocks and ${data.sessions.length} saved sessions`;}
+    catch{return null;}
+  }
+  APP.actions={
+    home:()=>jump(today(),"planner"),prev:()=>jump(addDays(selected,-7)),next:()=>jump(addDays(selected,7)),
+    select:day=>jump(day),"open-day":day=>jump(day,"planner"),
+    "new-block":()=>editInterval("blocks"),"new-session":()=>editInterval("sessions"),
+    template:cat=>editInterval("blocks",null,cat,{Work:"Focus time",Break:"Lunch break",Personal:"Personal time"}[cat]),
+    "edit-block":id=>editInterval("blocks",state.blocks.find(r=>r.id===id)),
+    "edit-session":id=>editInterval("sessions",state.sessions.find(r=>r.id===id)),
+    "track-block":id=>{const r=state.blocks.find(b=>b.id===id);if(r)begin(r.title,r.category);},
+    "delete-block":id=>remove("blocks",id),"delete-session":id=>remove("sessions",id),
+    start:()=>begin(),stop:finish,
+    active:()=>openModal({title:state.running?.title||"Running session",message:"The timer continues when you close Tempo.",confirmLabel:"Stop & save",onConfirm:finish}),
+    data:()=>openModal({title:"Your data",message:"Tempo saves your schedule and time log in this browser. A backup lets you move them to another device.",extraBody:`<div class="actions">${action("backup","Export backup")}${action("restore","Restore backup")}</div>`,confirmLabel:"Done"}),
+    backup:()=>backupDialog("tempo-"+today()+".json",JSON.stringify(state,null,2),describe(state)),
+    restore:()=>restoreDialog(describe,data=>confirmAction({title:"Replace this planner?",message:esc(describe(data)),confirmLabel:"Restore backup"},()=>{
+      change(s=>{Object.assign(s,validateBook(data));},"Backup restored");
+    }))
+  };
+/* ============================================================
+   Shared runtime for all of these apps.
+
+   Two rules learned the hard way, because a published page runs inside
+   a sandboxed frame:
+     • native confirm() silently returns false  -> never use it
+     • <form> submit events never fire          -> never rely on them
+   So: every confirmation is an in-page modal, and every action is an
+   explicit button click with Enter wired up by hand.
+   ============================================================ */
+
+var STORE_KEY = APP.storeKey;
+
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
+function esc(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+function num(v) { var n = parseFloat(v); return isFinite(n) ? n : 0; }
+function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
+function pad2(n) { return String(n).padStart(2, "0"); }
+
+function iso(d) { return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
+function today() { return iso(new Date()); }
+function parseISO(s) { return new Date(s + "T00:00:00"); }
+function addDays(dateStr, n) { var d = parseISO(dateStr); d.setDate(d.getDate() + n); return iso(d); }
+function daysBetween(a, b) { return Math.round((parseISO(b) - parseISO(a)) / 86400000); }
+function daysUntil(s) { return daysBetween(today(), s); }
+
+function dayName(dateStr, style) {
+  return parseISO(dateStr).toLocaleDateString(undefined, { weekday: style || "short" });
+}
+function niceDate(dateStr) {
+  var d = daysUntil(dateStr);
+  if (d === 0) return "today";
+  if (d === 1) return "tomorrow";
+  if (d === -1) return "yesterday";
+  return parseISO(dateStr).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+// Monday-start week containing dateStr
+function weekStart(dateStr) {
+  var d = parseISO(dateStr);
+  var shift = (d.getDay() + 6) % 7;
+  d.setDate(d.getDate() - shift);
+  return iso(d);
+}
+
+/* ---------------- storage ---------------- */
+
+/* Two ways the record can be in trouble, and the app used to carry on as
+   though neither had happened.
+
+   **It could not be read.** A truncated write, a half-finished sync, a pasted
+   backup missing its tail — `JSON.parse` throws, the catch returned a blank
+   shape, and the app opened on its first-run screen with not one word said. The
+   only rational reading of that screen is "everything is gone", while the text
+   was still sitting in storage, and the next thing that saved would write over
+   it. An empty book presented as your book is the worst failure this app can
+   have, so the raw text is KEPT and `persist()` refuses until somebody decides.
+
+   **It could not be written.** The old code toasted and moved on: four seconds
+   later nothing said so, and the screen went on showing a change that would
+   vanish on reload. Worse, the sample's own "Example loaded" toast landed
+   directly after two failures, so the app claimed success immediately after
+   admitting failure. A refused save is sticky now, and the first one opens the
+   backup dialog so the work can be copied out of the page it is still in. */
+var bookTrouble = { unread: null, unsaved: false, said: false };
+
+function loadState(shape) {
+  var raw = null;
+  try { raw = localStorage.getItem(STORE_KEY); } catch (e) { raw = null; }
+  if (!raw) return shape();
+  try {
+    return APP.hydrate(JSON.parse(raw), shape());
+  } catch (e) {
+    bookTrouble.unread = { raw: raw, why: String((e && e.message) || e) };
+    return shape();
+  }
+}
+
+function persist(state) {
+  // The unreadable text is the only copy of the work. Writing a blank book
+  // over it IS the loss, so nothing is written until it has been dealt with.
+  if (bookTrouble.unread) { alarmPaint(); return false; }
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    if (bookTrouble.unsaved) { bookTrouble.unsaved = false; alarmPaint(); }
+    return true;
+  } catch (e) {
+    bookTrouble.unsaved = true;
+    alarmPaint();
+    if (!bookTrouble.said) {
+      bookTrouble.said = true;
+      /* Deferred, because this can be reached from inside a dialog's confirm —
+         `go()` saves — and backupDialog takes over the overlay. Opening it on
+         top of a closing dialog leaves the scrim behind. */
+      var text = "";
+      try { text = JSON.stringify(state, null, 2); } catch (e2) { text = ""; }
+      setTimeout(function () {
+        if (!text) return;
+        backupDialog(STORE_KEY + "-unsaved.json", text,
+          "this could not be saved to the browser — keep a copy");
+      }, 0);
+    }
+    return false;
+  }
+}
+
+/* The standing alarm. Not a toast: a toast is for something that happened, and
+   these are states the app is IN — it will keep being true until somebody acts,
+   so it has to keep being on the screen. Wired with real listeners rather than
+   `data-act`, so it works in every app that shares this runtime without any of
+   them having to add an action. */
+function alarmPaint() {
+  var el = document.getElementById("alarm");
+  if (!el) return;
+  if (bookTrouble.unread) {
+    var kb = (bookTrouble.unread.raw.length / 1024).toFixed(1);
+    el.innerHTML = '<div class="alarm-box"><b>This book could not be read, and nothing has been saved over it.</b>' +
+      "<p>There are " + kb + " KB of text in this browser's storage that is not valid " +
+      "— a half-finished write, or a backup pasted in short. What you are looking at is an " +
+      "EMPTY book, not yours: nothing has been lost yet, and nothing will be saved until you choose.</p>" +
+      '<div class="alarm-acts"><button class="btn primary" data-alarm="keep">Show me the text</button>' +
+      '<button class="btn danger" data-alarm="fresh">Throw it away and start fresh</button></div></div>';
+    el.querySelector('[data-alarm="keep"]').addEventListener("click", function () {
+      backupDialog(STORE_KEY + "-damaged.txt", bookTrouble.unread.raw,
+        "the text as it is, unreadable — " + bookTrouble.unread.why);
+    });
+    el.querySelector('[data-alarm="fresh"]').addEventListener("click", function () {
+      confirmAction({
+        title: "Throw away the unreadable text?",
+        confirmLabel: "Throw it away",
+        message: "It is the only copy of whatever was in this browser. Copy it out first if you have not — " +
+          "<b>Show me the text</b> hands it to you. After this the app saves normally again and that text is gone."
+      }, function () {
+        bookTrouble.unread = null;
+        alarmPaint();
+        save();
+        render();
+        toast("Starting fresh. Saving works again.");
+      });
+    });
+    return;
+  }
+  if (bookTrouble.unsaved) {
+    /* One line, not a card. The unread alarm can take the top of the screen
+       because the page behind it is an empty book and covering it costs
+       nothing; this one stands while you carry on working, and a three-line
+       card permanently over the top of every screen is its own problem. The
+       whole essential fact fits on one line. */
+    el.innerHTML = '<div class="alarm-box thin"><b>Not saved.</b>' +
+      "<span>Storage is full or blocked, so everything on screen lives only in this tab.</span>" +
+      '<button class="btn primary" data-alarm="copy">Copy my book out</button></div>';
+    el.querySelector('[data-alarm="copy"]').addEventListener("click", function () {
+      var text = "";
+      try { text = JSON.stringify(state, null, 2); } catch (e) {}
+      if (text) backupDialog(STORE_KEY + "-unsaved.json", text, "what is on the screen, unsaved");
+    });
+    return;
+  }
+  el.innerHTML = "";
+}
+
+/* ---------------- modal ---------------- */
+
+var overlay, escHandler = null;
+
+function closeModal() {
+  overlay.innerHTML = "";
+  if (escHandler) { document.removeEventListener("keydown", escHandler); escHandler = null; }
+}
+
+/* Escape and a focus trap, for ANY dialog in the overlay. Tab used to walk out
+   of the last button and into the page behind the scrim, where a keyboard
+   reader could reach controls they could neither see nor click.
+
+   Extracted because openModal was not the only dialog: the backup and restore
+   dialogs build the overlay by hand, so they had no Escape at all — the one
+   key everybody presses to get out of a modal did nothing, and Tab walked
+   straight through the scrim. Anything that writes overlay.innerHTML itself
+   calls this. */
+function trapOverlay(onEscape) {
+  /* `offsetParent !== null` is NOT enough once a dialog can fold fields away.
+     Chrome keeps the children of a closed <details> in the layout tree
+     (content-visibility: hidden), so they have an offsetParent and Tab walked
+     straight into seven fields nobody could see — which is the same fault as
+     Tab walking out through the scrim, one level in. The closed-fold test is
+     explicit rather than relying on `checkVisibility`, whose options are not
+     the same everywhere. */
+  var trap = function () {
+    return Array.prototype.filter.call(
+      overlay.querySelectorAll("button, input, select, textarea, a[href], label, [tabindex]:not([tabindex='-1'])"),
+      function (el) {
+        if (el.disabled || el.offsetParent === null) return false;
+        var fold = el.closest && el.closest("details:not([open])");
+        return !(fold && fold !== el && fold.querySelector("summary") !== el);
+      });
+  };
+  escHandler = function (e) {
+    if (e.key === "Escape") { closeModal(); if (onEscape) onEscape(); return; }
+    if (e.key !== "Tab") return;
+    var f = trap();
+    if (!f.length) return;
+    var first = f[0], last = f[f.length - 1];
+    if (!overlay.contains(document.activeElement)) { e.preventDefault(); first.focus(); return; }
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  };
+  document.addEventListener("keydown", escHandler);
+}
+
+// fields: [{key,label,type,value,options,placeholder,step,min,hint,span,rows}]
+function openModal(opts) {
+  closeModal();
+  var fields = opts.fields || [];
+
+  var html = '<div class="scrim" data-scrim="1"><div class="modal"' +
+    (opts.wide ? ' style="max-width:620px"' : "") +
+    ' role="dialog" aria-modal="true" aria-label="' + esc(opts.title) + '">' +
+    '<div class="modal-head"><h3>' + esc(opts.title) + "</h3>" +
+    (opts.message ? "<p>" + opts.message + "</p>" : "") + "</div>";
+
+  /* `more: true` puts a field behind a fold. A dialog asking twelve questions
+     is a dialog people close, and the registry's asked for a name, a kind, a
+     write-in, which list, a path, a link, where it is kept, how it stands,
+     when it was last used, when it was made, what it is part of, what it is
+     about and a note — four of which are what anybody actually types. Same
+     reasoning as `showWhen`, one level up: a field needed one time in five
+     should not be on screen every time.
+
+     Native `<details>`, so a closed fold is out of the tab order for free
+     (its contents have no `offsetParent`, which is exactly what
+     `trapOverlay` filters on), and `collect()` reads by id, so a folded
+     field is still read and still saved. The summary says how many, because
+     a fold that does not is a fold nobody opens. */
+  if (fields.length) {
+    var fieldHtml = function (f) {
+      var id = "mf_" + f.key, inner;
+      if (f.type === "select") {
+        /* An option, or a GROUP of them: `{group, options}` becomes an
+           <optgroup>, so a picker over a hundred things can say which section
+           each one came from. Native, so on a phone it is the operating
+           system's own picker with the headings in it rather than a list this
+           app would have to build, scroll and trap focus in. A group carries
+           no value of its own — anything that needs a first entry to default
+           to has to flatten the list first, which is the lesson Coffer's
+           `accountOptions()` learned by defaulting a debt payment to
+           `undefined`. */
+        function optHtml(o) {
+          var v = typeof o === "string" ? o : o.value;
+          var l = typeof o === "string" ? o : o.label;
+          return '<option value="' + esc(v) + '"' + (String(v) === String(f.value) ? " selected" : "") + ">" + esc(l) + "</option>";
+        }
+        inner = '<select id="' + id + '">' + (f.options || []).map(function (o) {
+          if (o && o.group && o.options) {
+            return '<optgroup label="' + esc(o.group) + '">' +
+              o.options.map(optHtml).join("") + "</optgroup>";
+          }
+          return optHtml(o);
+        }).join("") + "</select>";
+      } else if (f.type === "textarea") {
+        inner = '<textarea id="' + id + '" rows="' + (f.rows || 4) + '" spellcheck="false" placeholder="' +
+          esc(f.placeholder || "") + '">' + esc(f.value == null ? "" : f.value) + "</textarea>";
+      } else {
+        inner = '<input id="' + id + '" type="' + (f.type || "text") + '" value="' + esc(f.value == null ? "" : f.value) + '"' +
+          (f.placeholder ? ' placeholder="' + esc(f.placeholder) + '"' : "") +
+          (f.type === "number" ? ' step="' + (f.step || "0.01") + '"' : "") +
+          (f.min != null ? ' min="' + f.min + '"' : "") + ' autocomplete="off" />';
+      }
+      /* showWhen: {key, is} keeps a field out of the way until the field it
+         depends on has that value. The write-in box beside an "Other" picker
+         was on screen in every one of these dialogs, under the words "only
+         needed if you picked Other above" — a whole extra field, always, to
+         serve the one time in fifty it is used. */
+      return '<div class="field' + (f.span ? " wide" : "") + '"' +
+        (f.showWhen ? ' data-when="' + esc(f.showWhen.key) + '" data-is="' + esc(f.showWhen.is) + '" hidden' : "") +
+        '><label class="label" for="' + id + '">' + esc(f.label) + "</label>" + inner +
+        (f.hint ? '<span class="hint">' + esc(f.hint) + "</span>" : "") + "</div>";
+    };
+    var plain = fields.filter(function (f) { return !f.more; });
+    var extra = fields.filter(function (f) { return f.more; });
+    html += '<div class="modal-body"><div class="fields">' +
+      plain.map(fieldHtml).join("") + "</div>";
+    if (extra.length) {
+      html += '<details class="modal-more"><summary>' +
+        esc(opts.moreLabel || ("More \u2014 " + extra.length + (extra.length === 1 ? " field" : " fields"))) +
+        '</summary><div class="fields">' + extra.map(fieldHtml).join("") + "</div></details>";
+    }
+    html += (opts.extraBody || "") + "</div>";
+  } else if (opts.extraBody) {
+    html += '<div class="modal-body">' + opts.extraBody + "</div>";
+  }
+
+  html += '<p class="modal-bad" data-mbad="1" role="alert" hidden></p>' +
+    '<div class="modal-foot">' +
+    '<button class="btn quiet" data-mclose="1">' + esc(opts.cancelLabel || "Cancel") + "</button>" +
+    '<button class="btn ' + (opts.danger ? "danger" : "primary") + '" data-mok="1">' +
+    esc(opts.confirmLabel || "Save") + "</button></div></div></div>";
+
+  overlay.innerHTML = html;
+
+  function collect() {
+    var out = {};
+    fields.forEach(function (f) {
+      var el = document.getElementById("mf_" + f.key);
+      out[f.key] = f.type === "number" ? num(el.value) : el.value;
+    });
+    return out;
+  }
+  /* A refusal belongs in the dialog. It used to go to a toast at the foot of
+     the page — 340px below the button on a tall window, behind the eye that
+     was on the form — and a toast is also where every routine success goes,
+     so the one message that means "nothing happened" looked like all the ones
+     that mean "it worked". role="alert" so it is announced as well as shown. */
+  function say(bad) {
+    var el = overlay.querySelector("[data-mbad]");
+    if (!el) { toast(bad); return; }
+    el.textContent = bad;
+    el.hidden = false;
+  }
+  function accept() {
+    var v = collect();
+    if (opts.validate) {
+      var bad = opts.validate(v);
+      if (bad) { say(bad); return; }
+    }
+    closeModal();
+    if (opts.onConfirm) opts.onConfirm(v);
+  }
+
+  overlay.querySelector("[data-mok]").addEventListener("click", accept);
+  overlay.querySelector("[data-mclose]").addEventListener("click", function () {
+    closeModal(); if (opts.onCancel) opts.onCancel();
+  });
+  overlay.querySelector("[data-scrim]").addEventListener("mousedown", function (e) {
+    if (e.target === e.currentTarget) { closeModal(); if (opts.onCancel) opts.onCancel(); }
+  });
+  overlay.querySelectorAll(".modal input").forEach(function (i) {
+    i.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); accept(); } });
+  });
+  overlay.querySelectorAll(".modal input, .modal select, .modal textarea").forEach(function (i) {
+    i.addEventListener("input", function () {
+      var el = overlay.querySelector("[data-mbad]");
+      if (el && !el.hidden) el.hidden = true;     // the message outlived the problem
+    });
+  });
+
+  // Fields that only apply once another answer has been given.
+  function dependants() {
+    overlay.querySelectorAll("[data-when]").forEach(function (wrap) {
+      var on = document.getElementById("mf_" + wrap.getAttribute("data-when"));
+      var want = wrap.getAttribute("data-is");
+      var show = !!on && String(on.value) === want;
+      wrap.hidden = !show;
+      if (!show) { var f = wrap.querySelector("input, select, textarea"); if (f) f.value = ""; }
+    });
+  }
+  overlay.querySelectorAll(".modal select, .modal input").forEach(function (i) {
+    i.addEventListener("change", dependants);
+  });
+  dependants();
+
+  trapOverlay(opts.onCancel);
+
+  var firstField = overlay.querySelector(".modal input, .modal select, .modal textarea");
+  if (firstField) firstField.focus(); else overlay.querySelector("[data-mok]").focus();
+  if (opts.afterOpen) opts.afterOpen();
+}
+
+function confirmAction(opts, onYes) {
+  openModal({
+    title: opts.title, message: opts.message,
+    confirmLabel: opts.confirmLabel || "Delete",
+    cancelLabel: opts.cancelLabel || "Keep it",
+    danger: opts.danger !== false,
+    onConfirm: onYes
+  });
+}
+
+/* ---------------- toast + undo ---------------- */
+
+function toast(msg, undo) {
+  var box = document.getElementById("toasts");
+  var el = document.createElement("div");
+  el.className = "toast";
+  /* While the book cannot be written, EVERY message the app gives you says so.
+     Without this the app contradicted itself in two channels at once: the
+     alarm said the last change was not saved, and a toast beside it said
+     "Headphone firmware — next in 90 days · Undo", which reads as done and
+     durable. One place, because every success message in every app that shares
+     this runtime comes through here. */
+  el.innerHTML = "<span>" + esc(msg) +
+    (bookTrouble.unsaved ? " \u00b7 <b>not saved</b>" : "") + "</span>";
+  function remove() { if (el.parentNode) el.parentNode.removeChild(el); }
+  if (undo) {
+    var b = document.createElement("button");
+    b.textContent = "Undo";
+    b.addEventListener("click", function () { undo(); remove(); save(); render(); });
+    el.appendChild(b);
+  }
+  box.appendChild(el);
+  while (box.children.length > 3) box.removeChild(box.firstChild);
+  setTimeout(remove, undo ? 7000 : 3800);
+}
+
+/* ---------------- download ---------------- */
+
+function download(name, content, mime) {
+  try {
+    var blob = new Blob([content], { type: mime });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = name; a.rel = "noopener";
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+  } catch (e) {
+    toast("This browser blocked the download. Open the saved file directly rather than in a preview frame.");
+  }
+}
+/* A file save can be ignored outright by the browser — inside an embedded
+   frame it fails with no error at all — so never claim success. Always offer
+   the text too: that route cannot silently fail. */
+function backupDialog(name, text, summary) {
+  closeModal();
+  overlay.innerHTML = '<div class="scrim" data-scrim="1"><div class="modal" style="max-width:640px" role="dialog" aria-modal="true" aria-label="Your backup">' +
+    '<div class="modal-head"><h3>Your backup</h3>' +
+    "<p>Two ways to keep this. <b>Save as file</b> puts it in your downloads — but some browsers block that " +
+    "silently, so if nothing turns up there, use <b>Copy</b> and paste it somewhere safe. Either can be " +
+    "restored later.</p></div>" +
+    '<div class="modal-body">' +
+    '<textarea id="bkText" readonly rows="9" spellcheck="false" ' +
+    'style="width:100%;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:0.76rem;padding:0.6rem;' +
+    'border-radius:8px;border:1px solid var(--rule-mid);background:var(--raised);color:var(--ink);resize:vertical">' +
+    esc(text) + "</textarea>" +
+    '<p class="hint" style="margin-top:0.5rem">' + (text.length / 1024).toFixed(1) + " KB" +
+    (summary ? " · " + esc(summary) : "") + "</p></div>" +
+    '<div class="modal-foot">' +
+    '<button class="btn quiet" data-mclose="1">Done</button>' +
+    '<button class="btn" id="bkFile">Save as file</button>' +
+    '<button class="btn primary" id="bkCopy">Copy</button>' +
+    "</div></div></div>";
+
+  var ta = document.getElementById("bkText");
+  trapOverlay();
+  ta.focus();
+  overlay.querySelector("[data-mclose]").addEventListener("click", closeModal);
+  overlay.querySelector("[data-scrim]").addEventListener("mousedown", function (e) {
+    if (e.target === e.currentTarget) closeModal();
+  });
+  document.getElementById("bkFile").addEventListener("click", function () {
+    download(name, text, "application/json");
+    toast("If nothing appears in your downloads, this browser blocked it — use Copy.");
+  });
+  document.getElementById("bkCopy").addEventListener("click", function () {
+    function fallback() {
+      ta.removeAttribute("readonly");
+      ta.focus();
+      ta.setSelectionRange(0, ta.value.length);
+      var ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) {}
+      ta.setAttribute("readonly", "readonly");
+      toast(ok ? "Backup copied — paste it somewhere safe."
+               : "Couldn't copy automatically. The text is selected — copy it by hand.");
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        toast("Backup copied — paste it somewhere safe.");
+      }, fallback);
+    } else { fallback(); }
+  });
+}
+
+// describe(parsed) -> string summary, or null if it isn't one of ours
+function restoreDialog(describe, onJson) {
+  closeModal();
+  overlay.innerHTML = '<div class="scrim" data-scrim="1"><div class="modal" style="max-width:640px" role="dialog" aria-modal="true" aria-label="Restore a backup">' +
+    '<div class="modal-head"><h3>Restore a backup</h3>' +
+    "<p>Paste the backup text below, or pick the .json file if you saved one. Everything currently in this " +
+    "browser will be replaced — you'll get one more chance to confirm.</p></div>" +
+    '<div class="modal-body">' +
+    '<textarea id="rsText" rows="9" spellcheck="false" placeholder=\'{ "version": 1, … }\' ' +
+    'style="width:100%;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:0.76rem;padding:0.6rem;' +
+    'border-radius:8px;border:1px solid var(--rule-mid);background:var(--surface);color:var(--ink);resize:vertical"></textarea>' +
+    '<div id="rsInfo" class="hint" style="margin-top:0.5rem">Nothing pasted yet.</div></div>' +
+    '<div class="modal-foot">' +
+    '<button class="btn quiet" data-mclose="1">Cancel</button>' +
+    '<label class="btn" style="cursor:pointer">Choose a file' +
+    '<input type="file" id="rsFile" accept="application/json,.json" style="display:none" /></label>' +
+    '<button class="btn primary" id="rsGo">Restore</button>' +
+    "</div></div></div>";
+
+  var ta = document.getElementById("rsText");
+  var info = document.getElementById("rsInfo");
+
+  function peek() {
+    var t = ta.value.trim();
+    if (!t) { info.textContent = "Nothing pasted yet."; info.style.color = ""; return null; }
+    var p;
+    try { p = JSON.parse(t); }
+    catch (e) { info.textContent = "That isn't valid JSON yet — make sure you pasted all of it."; info.style.color = "var(--warn)"; return null; }
+    var sum = describe(p);
+    if (!sum) { info.textContent = "Valid JSON, but it isn't a backup from this app."; info.style.color = "var(--warn)"; return null; }
+    info.textContent = "Looks good — " + sum + ".";
+    info.style.color = "var(--gain)";
+    return p;
+  }
+
+  ta.addEventListener("input", peek);
+  trapOverlay();
+  ta.focus();
+  overlay.querySelector("[data-mclose]").addEventListener("click", closeModal);
+  overlay.querySelector("[data-scrim]").addEventListener("mousedown", function (e) {
+    if (e.target === e.currentTarget) closeModal();
+  });
+  document.getElementById("rsFile").addEventListener("change", function (e) {
+    var file = e.target.files && e.target.files[0];
+    if (!file) return;
+    var r = new FileReader();
+    r.onload = function () { ta.value = r.result; peek(); };
+    r.readAsText(file);
+  });
+  document.getElementById("rsGo").addEventListener("click", function () {
+    var parsed = peek();
+    if (!parsed) { toast("Paste a valid backup first."); return; }
+    closeModal();
+    onJson(parsed);
+  });
+  ta.focus();
+}
+
+function csvEscape(rows) {
+  return rows.map(function (r) {
+    return r.map(function (c) {
+      var s = String(c == null ? "" : c).replace(/"/g, '""');
+      return /[",\n]/.test(s) ? '"' + s + '"' : s;
+    }).join(",");
+  }).join("\n");
+}
+
+/* ---------------- tooltip ---------------- */
+
+var tipEl;
+function showTip(text, x, y) {
+  tipEl.textContent = text;
+  tipEl.style.left = x + "px";
+  tipEl.style.top = y + "px";
+  tipEl.classList.add("on");
+}
+function hideTip() { tipEl.classList.remove("on"); }
+
+function wireHovers(root) {
+  root.querySelectorAll("[data-tip]").forEach(function (el) {
+    el.addEventListener("mousemove", function (e) { showTip(el.getAttribute("data-tip"), e.clientX, e.clientY); });
+    el.addEventListener("mouseleave", hideTip);
+  });
+}
+
+/* ---------------- charts ---------------- */
+
+function areaChart(points, o) {
+  o = o || {};
+  if (!points.length) return "";
+  var W = 100, H = o.height || 40, pad = 2;
+  var vals = points.map(function (p) { return p.value; });
+  var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+  if (o.baseZero && lo > 0) lo = 0;
+  if (lo === hi) { lo -= 1; hi += 1; }
+  var span = hi - lo;
+  function px(i) { return pad + (points.length === 1 ? (W - 2 * pad) / 2 : i * (W - 2 * pad) / (points.length - 1)); }
+  function py(v) { return H - pad - ((v - lo) / span) * (H - 2 * pad); }
+
+  var line = points.map(function (p, i) { return (i ? "L" : "M") + px(i).toFixed(2) + " " + py(p.value).toFixed(2); }).join(" ");
+  var area = line + " L" + px(points.length - 1).toFixed(2) + " " + (H - pad) + " L" + px(0).toFixed(2) + " " + (H - pad) + " Z";
+  var gid = "g" + Math.random().toString(36).slice(2, 8);
+  var stroke = o.color || "var(--c1)";
+  var zero = (lo < 0 && hi > 0)
+    ? '<line x1="' + pad + '" y1="' + py(0).toFixed(2) + '" x2="' + (W - pad) + '" y2="' + py(0).toFixed(2) +
+      '" stroke="var(--rule-strong)" stroke-width="0.25" vector-effect="non-scaling-stroke" />' : "";
+  var hits = points.map(function (p, i) {
+    var w = (W - 2 * pad) / points.length;
+    return '<rect data-tip="' + esc(p.tip || p.label) + '" x="' + (px(i) - w / 2).toFixed(2) +
+      '" y="0" width="' + w.toFixed(2) + '" height="' + H + '" fill="transparent" />';
+  }).join("");
+
+  return '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" style="height:' +
+    (o.cssHeight || 100) + 'px" role="img" aria-label="' + esc(o.aria || "trend") + '">' +
+    '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0%" stop-color="' + stroke + '" stop-opacity="0.26" />' +
+    '<stop offset="100%" stop-color="' + stroke + '" stop-opacity="0.02" /></linearGradient></defs>' +
+    zero + '<path d="' + area + '" fill="url(#' + gid + ')" />' +
+    '<path d="' + line + '" fill="none" stroke="' + stroke + '" stroke-width="1.1" stroke-linejoin="round" ' +
+    'stroke-linecap="round" vector-effect="non-scaling-stroke" />' +
+    '<circle cx="' + px(points.length - 1).toFixed(2) + '" cy="' + py(points[points.length - 1].value).toFixed(2) +
+    '" r="1.5" fill="' + stroke + '" stroke="var(--surface)" stroke-width="0.6" />' + hits + "</svg>";
+}
+
+function barChart(rows, o) {
+  o = o || {};
+  var H = o.height || 118;
+  var max = Math.max.apply(null, rows.map(function (r) { return r.value; }).concat([o.min || 1]));
+  return '<div style="display:flex;align-items:flex-end;gap:' + (o.gap || "0.4rem") +
+    ';border-bottom:1px solid var(--rule-strong);padding-top:0.3rem">' +
+    rows.map(function (r) {
+      var h = r.value > 0 ? Math.max(Math.round(r.value / max * H), 2) : 0;
+      return '<div style="flex:1;display:flex;align-items:flex-end;justify-content:center;height:' + H + 'px">' +
+        '<div data-tip="' + esc(r.tip || (r.label + ": " + r.value)) + '" style="width:62%;max-width:26px;height:' + h +
+        "px;background:" + (r.color || o.color || "var(--c1)") + ';border-radius:3px 3px 0 0"></div></div>';
+    }).join("") + "</div>" +
+    '<div style="display:flex;gap:' + (o.gap || "0.4rem") + ';margin-top:0.35rem">' +
+    rows.map(function (r) {
+      return '<span style="flex:1;text-align:center;font-size:0.66rem;color:var(--faint)">' + esc(r.label) + "</span>";
+    }).join("") + "</div>";
+}
+
+function meter(pct, color, pacePct) {
+  return '<div class="meter">' +
+    (pacePct != null && pacePct > 0.02 && pacePct < 0.98
+      ? '<div class="meter-pace" style="left:' + (pacePct * 100).toFixed(1) + '%"></div>' : "") +
+    '<div class="meter-fill" style="width:' + (clamp(pct, 0, 1) * 100).toFixed(1) + "%;background:" + color + '"></div></div>';
+}
+
+/* ---------------- shared bits of markup ---------------- */
+
+function pageHead(title, sub, right) {
+  return '<div class="page-head"><div><h2>' + esc(title) + "</h2>" +
+    (sub ? "<p>" + sub + "</p>" : "") + "</div>" + (right || "") + "</div>";
+}
+function notesHtml(notes, emptyMsg) {
+  if (!notes.length) return '<p class="empty">' + esc(emptyMsg) + "</p>";
+  return '<div class="notes">' + notes.map(function (n) {
+    return '<div class="note"><span class="note-mark ' + n.tone + '">' + n.mark + "</span><div>" + n.html + "</div></div>";
+  }).join("") + "</div>";
+}
+function tile(label, fig, foot, cls) {
+  return '<div class="tile"><span class="label">' + esc(label) + '</span><div class="tile-fig' +
+    (cls ? " " + cls : "") + '"' + (cls === "gain" ? ' style="color:var(--gain)"' : cls === "loss" ? ' style="color:var(--loss)"' : "") +
+    ">" + fig + "</div>" + (foot ? '<div class="tile-foot">' + foot + "</div>" : "") + "</div>";
+}
+
+/* ---------------- boot harness ---------------- */
+
+var state, view, viewEl;
+
+function save() { persist(state); }
+
+function renderNav() {
+  document.getElementById("nav").innerHTML = APP.tabs.map(function (t) {
+    return '<button class="tab" data-tab="' + t.id + '"' + (t.id === view ? ' aria-current="page"' : "") + ">" +
+      '<span class="ico">' + t.ico + "</span><span>" + t.label + "</span></button>";
+  }).join("");
+}
+
+function render() {
+  if (APP.beforeRender) APP.beforeRender();
+  renderNav();
+  viewEl.innerHTML = APP.renderView(view);
+  if (APP.afterRender) APP.afterRender();
+  wireHovers(viewEl);
+}
+
+function boot() {
+  overlay = document.getElementById("overlay");
+  tipEl = document.getElementById("tip");
+  viewEl = document.getElementById("view");
+  state = loadState(APP.blank);
+  view = APP.tabs[0].id;
+
+  document.addEventListener("click", function (e) {
+    var tab = e.target.closest("[data-tab]");
+    if (tab) {
+      view = tab.getAttribute("data-tab");
+      hideTip();
+      if (APP.onTabChange) APP.onTabChange(view);
+      render();
+      window.scrollTo({ top: 0, behavior: "auto" });
+      return;
+    }
+    var act = e.target.closest("[data-act]");
+    if (!act) return;
+    var name = act.getAttribute("data-act");
+    if (APP.actions[name]) { hideTip(); APP.actions[name](act.getAttribute("data-id"), act); }
+  });
+
+  render();
+  alarmPaint();
+  if (APP.afterBoot) APP.afterBoot();
+}
+
+
+  boot();
+})();
+</script>
+<script>
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+</script>
+</body></html>
