@@ -197,6 +197,22 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
 .planner-tasks{margin-top:18px}.scope-picker select{max-width:320px}
 @media(min-width:761px) and (max-width:980px){.topbar{gap:20px;width:calc(100% - 40px)}nav{gap:15px}.tab{gap:5px}}
 @media(max-width:760px){.notebook-grid{grid-template-columns:1fr;gap:14px}.scope-picker{width:100%}.scope-picker select{max-width:100%}}
+.block-picker{grid-column:1/-1;min-width:0;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--wash)}
+.block-span{font-variant-numeric:tabular-nums;font-size:14px;font-weight:600}
+.day-lane{position:relative;display:grid;align-items:center;height:36px}
+.day-track{position:absolute;inset:11px 9px auto;height:14px;border-radius:3px;background:var(--surface);overflow:hidden}
+.day-track i{position:absolute;display:block}.day-track .booked i{height:5px;bottom:0;background:var(--personal)}
+.day-track .selection{height:8px;top:0;border-radius:2px;background:var(--pine)}.day-track .selection[hidden]{display:none}
+#block-start-slider{position:relative;z-index:1;appearance:none;-webkit-appearance:none;width:100%;height:36px;background:transparent;border:0;padding:0;margin:0;cursor:ew-resize}
+#block-start-slider::-webkit-slider-runnable-track{background:transparent;height:18px}
+#block-start-slider::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--pine);border:2px solid var(--surface);box-shadow:0 0 0 1px var(--pine)}
+#block-start-slider::-moz-range-track{background:transparent}
+#block-start-slider::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--pine);border:2px solid var(--surface)}
+.day-scale{display:flex;justify-content:space-between;font-size:11px;color:var(--dim)}.busy-key::before{content:"";display:inline-block;width:12px;height:4px;margin-right:4px;background:var(--personal);vertical-align:middle}
+.block-shift,.lengths{display:flex;gap:5px;flex-wrap:wrap}
+.block-shift{margin:7px 0 10px}.lengths{margin-top:5px}.block-picker button{min-height:34px;padding:4px 8px;border:1px solid var(--line);border-radius:5px;background:var(--surface);font-size:13px;font-weight:600}
+.lengths button{flex:1 1 auto}.lengths button[aria-pressed=true]{background:var(--pine);color:var(--onpine);border-color:var(--pine)}
+.length-readout{font-size:13px;color:var(--dim)}
 </style>
 </head>
 <body>
@@ -990,17 +1006,126 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
       s.running=null;selected=iso(new Date(end));view="log";
     },"Session saved");
   }
+  function attachBlockPicker(exact,stamp,itemId){
+    const startField=document.getElementById("mf_start"),endField=document.getElementById("mf_end");
+    const minute=60000;
+    let length=exact.end-exact.start;
+    const picker=document.createElement("div");
+    picker.className="block-picker";
+    picker.innerHTML=`<div class="between"><label for="block-start-slider" class="label">Move block</label><output class="block-span"></output></div>
+      <div class="day-lane"><div class="day-track" aria-hidden="true"><div class="booked"></div><i class="selection"></i></div>
+      <input id="block-start-slider" type="range" min="0" step="1" aria-label="Move block start time"></div>
+      <div class="day-scale"><span class="day-start"></span><span class="busy-key">Scheduled</span><span>24:00</span></div>
+      <div class="block-shift" role="group" aria-label="Shift block by 15 minutes">
+        <button type="button" data-shift="-15" aria-label="Move 15 minutes earlier">−15 min</button>
+        <button type="button" data-shift="15" aria-label="Move 15 minutes later">+15 min</button></div>
+      <div class="between"><span class="label">Duration</span><output class="length-readout"></output></div>
+      <div class="lengths" role="group" aria-label="Preset duration">${[15,30,60,90,120,240].map(n=>`<button type="button" data-length="${n}">${duration(n*minute)}</button>`).join("")}</div>`;
+    endField.closest(".field").after(picker);
+    const slider=picker.querySelector("input");
+    const selection=picker.querySelector(".selection");
+    const lengthButtons=picker.querySelectorAll("[data-length]");
+    let dayStart,dayEnd,displayedDay="";
+    function draw(){
+      const start=stamp("start",startField.value),end=stamp("end",endField.value);
+      const hasStart=Number.isFinite(start),valid=hasStart && end>start;
+      const day=hasStart?iso(new Date(start)):"";
+      slider.disabled=!hasStart;
+      picker.querySelectorAll("button").forEach(b=>{b.disabled=!hasStart;});
+      if(day!==displayedDay){
+        displayedDay=day;
+        const booked=picker.querySelector(".booked");
+        booked.replaceChildren();
+        if(day){
+          [dayStart,dayEnd]=bounds(day);
+          const span=dayEnd-dayStart;
+          for(const row of plannedWeek(weekStart(day))){
+            if(row.id===itemId || !portion(row,[dayStart,dayEnd]))continue;
+            const band=document.createElement("i");
+            band.style.left=(Math.max(dayStart,row.start)-dayStart)/span*100+"%";
+            band.style.width=portion(row,[dayStart,dayEnd])/span*100+"%";
+            booked.append(band);
+          }
+          slider.max=String(span/minute-1);
+        }
+        picker.querySelector(".day-start").textContent=day?timeOf(dayStart):"";
+        picker.querySelector(".busy-key").hidden=!booked.childElementCount;
+      }
+      if(hasStart){
+        slider.value=String(Math.floor((start-dayStart)/minute));
+        slider.setAttribute("aria-valuetext",timeOf(start));
+      }
+      selection.hidden=!valid;
+      if(valid){
+        const span=dayEnd-dayStart;
+        selection.style.left=(start-dayStart)/span*100+"%";
+        selection.style.width=(Math.min(end,dayEnd)-start)/span*100+"%";
+      }
+      const nights=valid?daysBetween(day,iso(new Date(end))):0;
+      picker.querySelector(".block-span").textContent=valid?`${timeOf(start)}–${timeOf(end)}${nights?` (+${nights}d)`:""}`:"";
+      picker.querySelector(".length-readout").textContent=valid?duration(end-start):"Choose valid times";
+      lengthButtons.forEach(b=>b.setAttribute("aria-pressed",String(valid && end-start===Number(b.dataset.length)*minute)));
+    }
+    function syncStart(){
+      const start=stamp("start",startField.value);
+      if(Number.isFinite(start)){
+        exact.start=start;
+        exact.end=start+length;
+        endField.value=dateField(exact.end);
+      }
+      draw();
+    }
+    function syncEnd(){
+      const start=stamp("start",startField.value),end=stamp("end",endField.value);
+      if(Number.isFinite(end))exact.end=end;
+      if(end>start)length=end-start;
+      draw();
+    }
+    // Notify the existing form preview after a shortcut, just as a native
+    // field edit would. Keep the instants for repeated local times at DST end.
+    function setTime(key,time){
+      const field=key==="start"?startField:endField;
+      exact[key]=time;
+      field.value=dateField(time);
+      field.dispatchEvent(new Event("input",{bubbles:true}));
+    }
+    for(const event of ["input","change"]){
+      startField.addEventListener(event,syncStart);
+      endField.addEventListener(event,syncEnd);
+    }
+    slider.addEventListener("input",e=>{
+      e.stopPropagation();
+      setTime("start",dayStart+Number(slider.value)*minute);
+    });
+    picker.addEventListener("click",e=>{
+      const button=e.target.closest("button");
+      if(!button)return;
+      const start=stamp("start",startField.value);
+      if(button.hasAttribute("data-length"))setTime("end",start+Number(button.dataset.length)*minute);
+      else setTime("start",start+Number(button.dataset.shift)*minute);
+    });
+    draw();
+  }
+
   function editInterval(key,item=null,category="Work",title="",projectId="",preset=null){
     const plan=key==="blocks",kind=plan?"block":"session";
     const slot=item||preset||defaultSlot(key,category);
-    const fields=basicFields(item?.title||title,item?.category||category,item?.projectId||projectId).concat(
-      ["start","end"].map(k=>({key:k,label:k==="start"?"Starts":"Ends",type:"datetime-local",span:true,value:dateField(slot[k])})));
+    const fields=basicFields(item?.title||title,item?.category||category,item?.projectId||projectId);
+    const times=["start","end"].map(k=>({key:k,label:k==="start"?"Starts":"Ends",type:"datetime-local",span:true,value:dateField(slot[k])}));
+    fields.splice(plan?1:fields.length,0,...times);
+    const exact={start:slot.start,end:slot.end};
+    function stamp(key,value){
+      if(value===dateField(exact[key]))return exact[key];
+      const time=Date.parse(value);
+      // Local clocks can skip an hour. Reject a nonexistent wall time in a
+      // block rather than silently saving it an hour later than the field.
+      return plan && dateField(time)!==value?NaN:time;
+    }
     if(plan && !item)fields.push({key:"repeat",label:"Repeat",type:"select",value:"Once",
       options:["Once","Daily for 7 days","Weekly for 4 weeks"],span:true});
     function record(v){
       // Preserve seconds on clocked sessions when only their label changes.
-      const stamp=k=>v[k]===dateField(slot[k])?slot[k]:Date.parse(v[k]);
-      return {...(item?.visit && v.projectId===item.projectId?{visit:true}:{}),...(item?.routineProjectId?{routineProjectId:item.routineProjectId}:{}),id:item?.id||uid(),category:chosenCategory(v),projectId:v.projectId||"",title:v.title.trim(),start:stamp("start"),end:stamp("end")};
+      return {...(item?.visit && v.projectId===item.projectId?{visit:true}:{}),...(item?.routineProjectId?{routineProjectId:item.routineProjectId}:{}),id:item?.id||uid(),category:chosenCategory(v),projectId:v.projectId||"",title:v.title.trim(),start:stamp("start",v.start),end:stamp("end",v.end)};
     }
     function intervalIssue(row){
       if(!row.title)return "Give this activity a name.";
@@ -1031,7 +1156,10 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
     const unchanged=s=>!item || JSON.stringify(s[key].find(r=>r.id===item.id))===JSON.stringify(item);
     const batchFor=v=>occurrences(record(v),v.repeat);
     let warning;
-    openModal({afterOpen:previewWarnings(v=>batchWarnings(batchFor(v),key,state)),title:item?`Edit ${kind}`:plan?"Add schedule block":"Log time",fields,confirmLabel:plan?"Save block":"Save session",
+    openModal({afterOpen:()=>{
+      if(plan)attachBlockPicker(exact,stamp,item?.id);
+      previewWarnings(v=>batchWarnings(batchFor(v),key,state))();
+    },title:item?`Edit ${kind}`:plan?"Add schedule block":"Log time",fields,confirmLabel:plan?"Save block":"Save session",
       extraBody:item?`<div class="actions" style="margin-top:12px">${plan&&!state.running?action("track-block","Start timer","textbtn","play",item.id):""}${action("delete-"+kind,"Delete "+kind,"textbtn","",item.id)}</div>`:"",
       validate:v=>batchIssue(batchFor(v)),
       onConfirm:v=>{
