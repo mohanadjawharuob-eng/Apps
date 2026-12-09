@@ -1,5 +1,5 @@
 // Only Tempo's own offline shell is managed by this worker.
-const CACHE = 'pwa-tempo-v5';
+const CACHE = 'pwa-tempo-v6';
 const assets = ['./', './index.html', './manifest.webmanifest',
   '../icons/tempo-192.png', '../icons/tempo-512.png', '../icons/tempo-512-maskable.png'];
 const shell = new URL('./', self.location.href).href;
