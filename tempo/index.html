@@ -175,6 +175,10 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
 .project-card progress{width:100%;height:7px;accent-color:var(--work)}
 .projects-head{margin-bottom:16px;flex-wrap:wrap}.project-note{white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:760px){.project-list{grid-template-columns:minmax(0,1fr)}}
+.dot.custom{background:var(--clay)}
+.overlap-note{margin:12px 0;padding:10px 13px;border-inline-start:3px solid var(--clay);border-radius:4px;background:var(--wash);font-size:13px;overflow-wrap:anywhere}
+.overlap-note strong{color:var(--clay)}.overlap-note ul{margin:3px 0 0;padding-inline-start:18px}
+.conflict-preview{margin-inline:1.25rem}.data-row .category{min-width:0;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -184,7 +188,7 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
 <script>
 (function () {
 'use strict';
-  const categories = ["Work", "Personal", "Break"];
+  const defaultCategories = ["Work", "Personal", "Break"];
   const paths = {
     planner: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-14 4h3"/>',
     log: '<circle cx="12" cy="12" r="8.5"/><path d="M12 6v6l4 2"/>',
@@ -214,15 +218,147 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
   }
   function bounds(day,days=1){return [parseISO(day).getTime(),parseISO(addDays(day,days)).getTime()];}
   function portion(item,[from,to]){return Math.max(0, Math.min(item.end,to)-Math.max(item.start,from));}
-  function sum(items,range){return items.reduce((total,item)=>total+portion(item,range),0);}
-  function dot(category){return `<i aria-hidden="true" class="dot ${category.toLowerCase()}"></i>`;}
+  function sum(items,[from,to]=[-Infinity,Infinity]){
+    // A shared hour belongs to each activity but occupies one hour on the clock.
+    const sorted=items.filter(r=>r.start<to && r.end>from).sort((a,b)=>a.start-b.start);
+    let total=0, through=from;
+    for(const r of sorted){
+      const end=Math.min(r.end,to);
+      total+=Math.max(0,end-Math.max(through,r.start));
+      through=Math.max(through,end);
+    }
+    return total;
+  }
+  function validCategory(name){return typeof name==="string" && name.length<=60 && !!name && name===name.trim();}
+  function categoryFields(value,label="Category"){
+    return [{key:"category",label,type:"select",value,options:[...state.categories,{value:"",label:"Add a category…"}],span:true},
+      {key:"newCategory",label:"New category name",span:true,showWhen:{key:"category",is:""}}];
+  }
+  function chosenCategory(v){return (v.category||v.newCategory||"").trim();}
+  function keepCategory(s,name){
+    const existing=s.categories.find(c=>c.toLowerCase()===name.toLowerCase());
+    if(existing)return existing;
+    s.categories.push(name);
+    return name;
+  }
+  function dot(category){
+    const style=defaultCategories.includes(category)?category.toLowerCase():"custom";
+    return `<i aria-hidden="true" class="dot ${style}"></i>`;
+  }
+  function overlap(a,b){
+    const start=Math.max(a.start,b.start),end=Math.min(a.end,b.end);
+    if(start<end)return {a,b,start,end};
+  }
+  // Locate the next common meeting day directly, skipping term breaks even
+  // for open-ended projects. All supplied meetings share the same weekday.
+  function nextMeetingDay(projects,day){
+    for(const p of projects)if(p.from && p.from>day)day=p.from;
+    while(validDate(day)){
+      const offset=(projects[0].meeting.day-parseISO(day).getDay()+7)%7;
+      const candidate=addDays(day,offset);
+      if(projects.some(p=>p.until && candidate>p.until))return;
+      const pause=projects.flatMap(p=>p.breaks).find(b=>b.start<=candidate && candidate<b.back);
+      if(!pause)return candidate;
+      day=pause.back;
+    }
+  }
+  function firstMeetingOverlap(row,p){
+    if(!p.meeting)return;
+    let day=nextMeetingDay([p],iso(new Date(row.start)));
+    while(day && parseISO(day).getTime()<row.end){
+      const meeting=weeklyMeeting(p,day);
+      const match=overlap(row,meeting);
+      if(match)return match;
+      day=nextMeetingDay([p],addDays(day,1));
+    }
+  }
+  function routineWarnings(project,s){
+    if(!project.meeting)return [];
+    const matches=s.blocks.map(row=>firstMeetingOverlap(row,project)).filter(Boolean);
+    for(const other of s.projects){
+      if(other.id===project.id || other.meeting?.day!==project.meeting.day)continue;
+      const day=nextMeetingDay([project,other],selected);
+      if(day){
+        const match=overlap(weeklyMeeting(project,day),weeklyMeeting(other,day));
+        if(match)matches.push(match);
+      }
+    }
+    return matches;
+  }
+  function batchWarnings(batch,key,s){
+    const matches=[];
+    const existing=key==="sessions" && s.running?[...s.sessions,{...s.running,end:Date.now()}]:s[key];
+    const previous=[];
+    for(const row of batch){
+      if(!Number.isFinite(row.start)||!Number.isFinite(row.end)||row.end<=row.start)continue;
+      for(const other of [...existing,...previous]){
+        if(other.id===row.id)continue;
+        const match=overlap(row,other);
+        if(match)matches.push(match);
+      }
+      if(key==="blocks")for(const p of s.projects){
+        const match=firstMeetingOverlap(row,p);
+        if(match)matches.push(match);
+      }
+      previous.push(row);
+    }
+    return matches;
+  }
+  function dayOverlaps(rows,range){
+    const result=[];
+    for(let i=0;i<rows.length;i++){
+      for(let j=i+1;j<rows.length && rows[j].start<rows[i].end;j++){
+        const hit=overlap(rows[i],rows[j]);
+        if(hit && portion(hit,range)>0)result.push({...hit,start:Math.max(range[0],hit.start),end:Math.min(range[1],hit.end)});
+      }
+    }
+    return result;
+  }
+  function overlapText(hit,includeDate){
+    const date=stamp=>formatDate(iso(new Date(stamp)),{month:"short",day:"numeric"});
+    const start=(includeDate?date(hit.start)+" ":"")+timeOf(hit.start);
+    const end=(dateField(hit.start).slice(0,10)!==dateField(hit.end).slice(0,10)?date(hit.end)+" ":"")+timeOf(hit.end);
+    return `${start}–${end} · ${hit.a.title||"This activity"} and ${hit.b.title||"another activity"}`;
+  }
+  function warningHtml(matches,dated){
+    if(!matches.length)return "";
+    const line=m=>`<li>${esc(overlapText(m,dated))}</li>`;
+    const more=matches.length>4?`<details><summary>Show ${matches.length-4} more</summary><ul>${matches.slice(4).map(line).join("")}</ul></details>`:"";
+    return `<div class="overlap-note"><strong>Overlapping activities</strong><ul>${matches.slice(0,4).map(line).join("")}</ul>${more}</div>`;
+  }
+  function previewWarnings(check){
+    // The shared modal lets apps attach a preview after the form is mounted.
+    return ()=>{
+      const form=overlay.querySelector(".modal");
+      const output=document.createElement("div");
+      output.className="conflict-preview";
+      output.setAttribute("aria-live","polite");
+      form.querySelector(".modal-foot").before(output);
+      function refresh(){
+        const values={};
+        form.querySelectorAll("[id^=mf_]").forEach(el=>{values[el.id.slice(3)]=el.type==="number"?Number(el.value):el.value;});
+        output.innerHTML=warningHtml(check(values),true);
+      }
+      form.addEventListener("input",refresh);
+      form.addEventListener("change",refresh);
+      refresh();
+    };
+  }
+  let lastOverlapKey="";
+  function announceActiveOverlaps(){
+    const now=Date.now(),day=iso(new Date(now));
+    const current=plannedWeek(weekStart(day)).filter(r=>r.start<=now && now<r.end).sort((a,b)=>a.start-b.start);
+    const key=current.length>1?current.map(r=>r.id).sort().join("|"):"";
+    if(key && key!==lastOverlapKey)toast("Overlapping now · "+current.map(r=>r.title).join(" and "));
+    lastOverlapKey=key;
+  }
   const projectModes={flex:"Flexible time",weekly:"Weekly hours",budget:"Contract days",visits:"Flexible workdays"};
   const hour=3600000;
   function validDate(s){return typeof s==="string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && iso(parseISO(s))===s;}
   function validTime(s){return typeof s==="string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);}
   function projectIssue(p){
     if(!p || typeof p.id!=="string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(p.id) || typeof p.name!=="string" || !p.name.trim() ||
-      !Object.hasOwn(projectModes,p.mode) || !categories.includes(p.category) || typeof p.note!=="string")return "Enter a name and a tracking method.";
+      !Object.hasOwn(projectModes,p.mode) || !validCategory(p.category) || typeof p.note!=="string")return "Enter a name and a tracking method.";
     if(!Number.isFinite(p.goal) || (p.mode!=="flex" && p.goal<=0) || (p.mode==="visits" && (!Number.isInteger(p.goal)||p.goal>7)))return "Choose a valid target.";
     if((p.from && !validDate(p.from)) || (p.until && !validDate(p.until)) || (p.until && p.from && p.until<p.from))return "Check the project dates.";
     if(!Number.isFinite(p.carry) || (p.mode==="budget" && p.carry<0))return "Check the opening balance.";
@@ -300,22 +436,6 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
     return [...state.blocks,...extra];
   }
   function inRange(row,range){return portion(row,range)>0;}
-  function meetingConflict(row,projects){
-    if(!Number.isFinite(row.start)||!Number.isFinite(row.end))return false;
-    return projects.some(p=>{
-      if(!p.meeting)return false;
-      const first=iso(new Date(row.start));
-      const start=p.from && p.from>first?p.from:first;
-      const candidates=[start,...p.breaks.filter(b=>b.back>=start && Date.parse(b.back+"T00:00")<row.end).map(b=>b.back)];
-      return candidates.some(firstDay=>{
-        const offset=(p.meeting.day-parseISO(firstDay).getDay()+7)%7;
-        const next=addDays(firstDay,offset);
-        return [next,addDays(next,7)].some(day=>{
-          const m=weeklyMeeting(p,day);return m && row.start<m.end && row.end>m.start;
-        });
-      });
-    });
-  }
   function dayBank(p,start){
     const limit=addDays(start,7);
     const priorTarget=start<=weekStart(p.from)?0:targetBefore(p,start);
@@ -330,7 +450,7 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
     const details=`${hours(actual)} logged · ${hours(planned)} planned this week`;
     const decimal=n=>Number(n.toFixed(2)).toLocaleString();
     if(p.mode==="budget"){
-      const used=p.carry+entries.reduce((t,r)=>t+(r.end-r.start)/hour,0);
+      const used=p.carry+sum(entries)/hour;
       const days=p.goal-used/8;
       return {metric:`${decimal(Math.abs(days))} days ${days<0?"over budget":"left"}`,detail:`${decimal(used)}h used of ${decimal(p.goal*8)}h · 8h per day`,progress:used/(p.goal*8)};
     }
@@ -380,19 +500,24 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
       {key:"name",label:"Project name",value:p.name,span:true},
       {key:"mode",label:"Tracking method",type:"select",value:p.mode,options:Object.entries(projectModes).map(([value,label])=>({value,label}))},
       {key:"goal",label:"Target (hours/week, contract days, or days/week)",type:"number",value:p.goal},
-      {key:"category",label:"Default category",type:"select",options:categories,value:p.category},
+      ...categoryFields(p.category,"Default category"),
       {key:"carry",label:"Opening balance (used hours for contracts, banked days for workdays)",type:"number",value:p.carry},
       {key:"from",label:"Starts (Monday for a day bank)",type:"date",value:p.from},
       {key:"until",label:"Ends (optional)",type:"date",value:p.until},
       {key:"note",label:"Notes",value:p.note,span:true}
     ];
-    function draft(v){return {...p,...v,name:v.name.trim()};}
-    openModal({title:existing?"Edit project":"Add project",fields,validate:v=>projectIssue(draft(v)),
+    function draft(v){
+      const {newCategory,...values}=v;
+      return {...p,...values,name:v.name.trim(),category:chosenCategory(v)};
+    }
+    openModal({title:existing?"Edit project":"Add project",fields,validate:v=>categoryProblem(v)||projectIssue(draft(v)),
       extraBody:existing?`<div class="actions">${action("project-routine","Workday & meeting times","textbtn","",p.id)}</div>`:"",
       onConfirm:v=>change(s=>{
         const i=s.projects.findIndex(row=>row.id===p.id);
         if(existing && JSON.stringify(s.projects[i])!==JSON.stringify(p))return "This project changed. Reopen it to edit.";
-        if(i<0)s.projects.push(draft(v));else s.projects[i]=draft(v);
+        const updated=draft(v);
+        updated.category=keepCategory(s,updated.category);
+        if(i<0)s.projects.push(updated);else s.projects[i]=updated;
       },"Project saved")});
   }
   function editRoutine(p){
@@ -404,13 +529,15 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
       const shift=[v.shift0,v.shift1,v.shift2,v.shift3];
       return {...p,meeting:v.weekday==="None"?null:{day:days.indexOf(v.weekday),at:v.at,minutes:v.minutes},shift:shift.some(Boolean)?shift:null};
     }
-    openModal({title:"Workday & meeting times",message:"Leave the four workday times empty for projects without a commute.",fields,
+    let warning;
+    const warnings=v=>projectIssue(draft(v))?[]:routineWarnings(draft(v),state);
+    openModal({afterOpen:previewWarnings(warnings),title:"Workday & meeting times",message:"Leave the four workday times empty for projects without a commute.",fields,
       validate:v=>projectIssue(draft(v)),onConfirm:v=>change(s=>{
         const i=s.projects.findIndex(x=>x.id===p.id);
         if(JSON.stringify(s.projects[i])!==JSON.stringify(p))return "Reopen this project to edit the latest schedule.";
-        if(s.blocks.some(b=>meetingConflict(b,[draft(v)])))return "The weekly meeting overlaps a planned block. Adjust the block first.";
+        warning=routineWarnings(draft(v),s)[0];
         s.projects[i]=draft(v);
-      },"Routine saved")});
+      },()=>savedNotice("Routine saved",warning))});
   }
   function bookShift(p){
     const [depart,begin,end,home]=p.shift;
@@ -418,13 +545,18 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
       const parts=[["Outbound commute",depart,begin],["On site",begin,end],["Return commute",end,home]];
       return parts.map(([name,a,b],i)=>({id:uid(),title:p.name+" · "+name,routineProjectId:p.id,visit:i===1,projectId:i===1?p.id:"",category:i===1?p.category:"Personal",start:Date.parse(day+"T"+a),end:Date.parse(day+"T"+b)}));
     }
-    function issue(day,s){
+    function issue(day){
       if(!validDate(day)||!activeOn(p,day))return "Choose a project workday outside its breaks.";
-      if(rows(day).some(r=>s.blocks.some(b=>b.start<r.end && b.end>r.start)||meetingConflict(r,s.projects)))return "This workday or its commute overlaps your schedule.";
     }
-    openModal({title:"Plan a workday",message:`${esc(p.name)} · Work ${begin}–${end}, away from home ${depart}–${home}.`,
-      fields:[{key:"day",label:"Workday",type:"date",value:selected}],validate:v=>issue(v.day,state),
-      onConfirm:v=>change(s=>{const bad=issue(v.day,s);if(bad)return bad;s.blocks.push(...rows(v.day));view="planner";selected=v.day;},"Workday and commute scheduled")});
+    let warning;
+    openModal({afterOpen:previewWarnings(v=>issue(v.day)?[]:batchWarnings(rows(v.day),"blocks",state)),title:"Plan a workday",message:`${esc(p.name)} · Work ${begin}–${end}, away from home ${depart}–${home}.`,
+      fields:[{key:"day",label:"Workday",type:"date",value:selected}],validate:v=>issue(v.day),
+      onConfirm:v=>change(s=>{
+        const bad=issue(v.day);if(bad)return bad;
+        const batch=rows(v.day);
+        warning=batchWarnings(batch,"blocks",s)[0];
+        s.blocks.push(...batch);view="planner";selected=v.day;
+      },()=>savedNotice("Workday and commute scheduled",warning))});
   }
   function attendance(p){
     const dates=p.attended.slice().sort().reverse();
@@ -447,7 +579,9 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
       openModal({title:"Add your projects",message:"Add these commitments to this browser. Existing projects, sessions and schedule blocks are kept.",
         extraBody:`<ul>${projects.map(p=>`<li>${esc(p.name)} · ${esc(projectModes[p.mode])}</li>`).join("")}</ul>`,
         confirmLabel:"Add projects",onConfirm:()=>change(s=>{
-          for(const p of projects)if(!s.projects.some(x=>x.id===p.id))s.projects.push(p);
+          for(const p of projects)if(!s.projects.some(x=>x.id===p.id)){
+            s.projects.push({...p,category:keepCategory(s,p.category)});
+          }
           view="projects";
         },"Project setup complete")});
     }catch{toast("This setup link could not be read.");}
@@ -483,12 +617,17 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
   }
 
   function validateBook(data){
+    const categories=data?.categories ?? [...defaultCategories];
+    if(!Array.isArray(categories)||!categories.every(validCategory)||!defaultCategories.every(c=>categories.includes(c)) ||
+      new Set(categories.map(c=>c.toLowerCase())).size!==categories.length)throw new Error("Invalid Tempo categories.");
+    const projects=readProjects(data?.projects ?? []);
+    if(!projects.every(p=>categories.includes(p.category)))throw new Error("Unknown project category.");
     const validCore = r=>r && typeof r.id==="string" && r.id && typeof r.title==="string" && r.title.trim() && categories.includes(r.category) && Number.isFinite(r.start) && !isNaN(new Date(r.start));
     const validRow = r=>validCore(r) && Number.isFinite(r.end) && !isNaN(new Date(r.end)) && r.end>r.start;
     if(data?.version!==1 || !["blocks","sessions"].every(k=>Array.isArray(data[k]) && data[k].every(validRow) && new Set(data[k].map(r=>r.id)).size===data[k].length) || !(data.running===null || validCore(data.running))){
       throw new Error("This file does not contain a valid Tempo planner.");
     }
-    return {version:1,projects:readProjects(data.projects ?? []),blocks:data.blocks,sessions:data.sessions,running:data.running};
+    return {version:1,projects,categories,blocks:data.blocks,sessions:data.sessions,running:data.running};
   }
   let selected=today();
   let observedDay=selected;
@@ -496,10 +635,11 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
   const APP={
     storeKey:"tempo.v1",
     tabs:[{id:"planner",label:"Planner",ico:icon("planner")},{id:"log",label:"Time log",ico:icon("log")},{id:"week",label:"Week",ico:icon("week")},{id:"projects",label:"Projects",ico:icon("data")}],
-    blank:()=>({version:1,projects:[],blocks:[],sessions:[],running:null}),hydrate:validateBook,
+    blank:()=>({version:1,categories:[...defaultCategories],projects:[],blocks:[],sessions:[],running:null}),hydrate:validateBook,
     renderView:screen,
     afterRender(){
       tick();
+      announceActiveOverlaps();
       const picker=document.querySelector("#date-picker");
       if(picker){
         picker.onchange=()=>{if(picker.value){selected=picker.value;render();}};
@@ -514,7 +654,10 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
         if(observedDay!==today()){
           if(selected===observedDay)selected=today();
           observedDay=today();render();
-        }else if(state.running && observedMinute!==dateField(Date.now()))render();
+        }else if(observedMinute!==dateField(Date.now())){
+          if(state.running)render();
+          else{observedMinute=dateField(Date.now());tick();announceActiveOverlaps();}
+        }
         else tick();
       },1000);
       window.addEventListener("storage",e=>{
@@ -598,19 +741,22 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
     const list=items.filter(i=>inRange(i,range)).sort((a,b)=>a.start-b.start);
     const paused=plan?state.projects.filter(p=>inTerm(p,selected)&&onBreak(p,selected)):[];
     const breaks=paused.length?`<p class="muted" style="margin-top:10px">${paused.map(p=>esc(p.name)+" · "+esc(p.breaks.find(b=>b.start<=selected&&selected<b.back).name)).join("<br>")}</p>`:"";
+    const warnings=warningHtml(dayOverlaps(list,range),false);
     const templates=[["Focus time","Work"],["Lunch break","Break"],["Personal time","Personal"]];
     return `<section class="panel"><div class="sectionhead"><h2>${plan?"Schedule":"Sessions"}</h2>${weekArrows()}</div>
-      ${weekstrip(items)}${breaks}<div class="between listhead"><span class="kicker">${dayName(selected,"long")} · ${list.length} ${plan?"block":"session"}${list.length===1?"":"s"}</span>
+      ${weekstrip(items)}${breaks}${warnings}<div class="between listhead"><span class="kicker">${dayName(selected,"long")} · ${list.length} ${plan?"block":"session"}${list.length===1?"":"s"}</span>
       ${action(plan?"new-block":"new-session",plan?"Add block":"Log time","textbtn","plus")}</div>
       ${list.length?rows(list,plan?"block":"session",range):`<div class="blank"><h3>${plan?"An open day":"No time logged"}</h3>
       <p>${plan?"Pick a starting point or add your own time block.":"Start the timer or log a session you’ve already finished."}</p>
       ${plan?`<div class="templates">${templates.map(([name,cat])=>`<button class="template" data-act="template" data-id="${cat}">${dot(cat)}${name}</button>`).join("")}</div>`:""}</div>`}</section>`;
   }
   function balance(range,week){
-    const logs=tracked();
-    return `<section class="panel balance"><h2>${week?"Weekly totals":"Day balance"}</h2>
-      <div class="stats"><div class="stat"><span class="label">Planned</span><b>${esc(duration(sum(plannedWeek(weekStart(selected)),range)))}</b></div><div class="stat"><span class="label">Tracked</span><b>${esc(duration(sum(logs,range)))}</b></div></div>
-      ${categories.map(cat=>`<div class="data-row"><span class="category">${dot(cat)}${cat} hours</span><b>${esc(duration(sum(logs.filter(i=>i.category===cat),range)))}</b></div>`).join("")}</section>`;
+    const logs=tracked(), plans=plannedWeek(weekStart(selected));
+    const shared=[logs,plans].some(items=>items.reduce((n,row)=>n+portion(row,range),0)>sum(items,range));
+    return `<section class="panel balance"><div class="between"><h2>${week?"Weekly totals":"Day balance"}</h2>${action("category-new","Add category","textbtn","plus")}</div>
+      <div class="stats"><div class="stat"><span class="label">Planned</span><b>${esc(duration(sum(plans,range)))}</b></div><div class="stat"><span class="label">Tracked</span><b>${esc(duration(sum(logs,range)))}</b></div></div>
+      ${shared?'<p class="muted">Overlapping time counts once in each total.</p>':""}
+      ${state.categories.map(cat=>`<div class="data-row"><span class="category">${dot(cat)}${esc(cat)} hours</span><b>${esc(duration(sum(logs.filter(i=>i.category===cat),range)))}</b></div>`).join("")}</section>`;
   }
   function weekly(start){
     const logs=tracked();
@@ -628,20 +774,23 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
   }
   // Reload inside a same-origin lock so an action from a second tab cannot
   // overwrite an unrelated change or finish the same timer twice.
+  function savedNotice(message,hit){
+    return hit?message+" · Overlap "+overlapText(hit,true):message;
+  }
   function change(edit,message){
     const write=()=>{
       if(!bookTrouble.unsaved)state=loadState(APP.blank);
       if(bookTrouble.unread){alarmPaint();return;}
       const issue=edit(state);
       if(!issue)save();
-      render();toast(issue||message);
+      render();toast(issue||(typeof message==="function"?message():message));
     };
     if(navigator.locks)return navigator.locks.request(APP.storeKey,write);
     write();
   }
   function jump(day,tab=view){selected=day;view=tab;render();}
   function defaultSlot(key,category){
-    const clock={Work:"09:00",Break:"12:00",Personal:"18:00"}[category];
+    const clock=category==="Break"?"12:00":category==="Personal"?"18:00":"09:00";
     let start=Date.parse(`${selected}T${clock}`);
     if(key==="sessions"){
       const end=Math.min(bounds(selected)[1]-60000,Date.now());
@@ -649,19 +798,27 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
     }
     return {start,end:start+(category==="Break"?30:60)*60000};
   }
+  function categoryProblem(v){
+    if(!validCategory(chosenCategory(v)))return "Enter a category name of up to 60 characters.";
+  }
+  function addCategory(){
+    openModal({title:"Add category",fields:[{key:"newCategory",label:"Category name",span:true}],confirmLabel:"Add category",
+      validate:v=>categoryProblem(v)||(state.categories.some(c=>c.toLowerCase()===chosenCategory(v).toLowerCase())?"This category already exists.":""),
+      onConfirm:v=>change(s=>{keepCategory(s,chosenCategory(v));},"Category added")});
+  }
   function basicFields(title,category,projectId){
     const fields=[{key:"title",label:"Activity",value:title,placeholder:"What are you working on?",span:true},
-      {key:"category",label:"Category",type:"select",options:categories,value:category,span:true}];
+      ...categoryFields(category)];
     if(state.projects.length)fields.push({key:"projectId",label:"Project",type:"select",span:true,
       value:projectId||"",options:[{value:"",label:"Unassigned"},...state.projects.map(p=>({value:p.id,label:p.name}))]});
     return fields;
   }
   function begin(title="",category="Work",projectId=""){
     openModal({title:"Start a session",confirmLabel:"Start timer",fields:basicFields(title,category,projectId),
-      validate:v=>!v.title.trim() && "Give this session a name.",
+      validate:v=>!v.title.trim()?"Give this session a name.":categoryProblem(v),
       onConfirm:v=>change(s=>{
         if(s.running)return "A session is already running.";
-        s.running={id:uid(),title:v.title.trim(),category:v.category,projectId:v.projectId||"",start:Date.now()};
+        s.running={id:uid(),title:v.title.trim(),category:keepCategory(s,chosenCategory(v)),projectId:v.projectId||"",start:Date.now()};
         selected=today();
       },"Timer started")});
   }
@@ -686,14 +843,13 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
     function record(v){
       // Preserve seconds on clocked sessions when only their label changes.
       const stamp=k=>v[k]===dateField(slot[k])?slot[k]:Date.parse(v[k]);
-      return {...(item?.visit && v.projectId===item.projectId?{visit:true}:{}),...(item?.routineProjectId?{routineProjectId:item.routineProjectId}:{}),id:item?.id||uid(),category:v.category,projectId:v.projectId||"",title:v.title.trim(),start:stamp("start"),end:stamp("end")};
+      return {...(item?.visit && v.projectId===item.projectId?{visit:true}:{}),...(item?.routineProjectId?{routineProjectId:item.routineProjectId}:{}),id:item?.id||uid(),category:chosenCategory(v),projectId:v.projectId||"",title:v.title.trim(),start:stamp("start"),end:stamp("end")};
     }
-    function conflict(row,s){
+    function intervalIssue(row){
       if(!row.title)return "Give this activity a name.";
       if(!Number.isFinite(row.start)||!Number.isFinite(row.end)||row.end<=row.start)return "Choose an end after the start.";
       if(!plan && row.end>Date.now())return "Logged time must end in the past. Use a schedule block to plan ahead.";
-      const overlaps=r=>r.id!==row.id && row.start<r.end && row.end>r.start;
-      if((plan && meetingConflict(row,s.projects)) || s[key].some(overlaps) || (!plan && s.running && row.end>s.running.start))return `This overlaps another ${kind}. Adjust the times.`;
+      if(!validCategory(row.category))return "Enter a category name of up to 60 characters.";
     }
     // Move both ends by local calendar days to keep a routine at the same
     // wall-clock time even when the clocks change between occurrences.
@@ -709,27 +865,31 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
         ...row,id:uid(),start:shift(row.start,index*stride),end:shift(row.end,index*stride)
       });
     }
-    function batchIssue(batch,s){
+    function batchIssue(batch){
       for(let n=0;n<batch.length;n++){
-        const issue=conflict(batch[n],s);
+        const issue=intervalIssue(batch[n]);
         if(issue)return batch.length===1 || !Number.isFinite(batch[n].start)?issue:formatDate(iso(new Date(batch[n].start)),{month:"short",day:"numeric"})+" · "+issue;
-        if(n && batch[n].start<batch[n-1].end)return "The repeated blocks overlap each other.";
       }
     }
     const unchanged=s=>!item || JSON.stringify(s[key].find(r=>r.id===item.id))===JSON.stringify(item);
-    openModal({title:item?`Edit ${kind}`:plan?"Add schedule block":"Log time",fields,confirmLabel:plan?"Save block":"Save session",
+    const batchFor=v=>occurrences(record(v),v.repeat);
+    let warning;
+    openModal({afterOpen:previewWarnings(v=>batchWarnings(batchFor(v),key,state)),title:item?`Edit ${kind}`:plan?"Add schedule block":"Log time",fields,confirmLabel:plan?"Save block":"Save session",
       extraBody:item?`<div class="actions" style="margin-top:12px">${plan&&!state.running?action("track-block","Start timer","textbtn","play",item.id):""}${action("delete-"+kind,"Delete "+kind,"textbtn","",item.id)}</div>`:"",
-      validate:v=>batchIssue(occurrences(record(v),v.repeat),state),
+      validate:v=>batchIssue(batchFor(v)),
       onConfirm:v=>{
         const row=record(v),batch=occurrences(row,v.repeat);
         change(s=>{
           if(!unchanged(s))return "This entry changed in another tab. Reopen it to edit.";
-          const problem=batchIssue(batch,s);
+          const problem=batchIssue(batch);
           if(problem)return problem;
+          const category=keepCategory(s,row.category);
+          for(const entry of batch)entry.category=category;
+          warning=batchWarnings(batch,key,s)[0];
           if(item)s[key][s[key].findIndex(r=>r.id===item.id)]=row;
           else s[key].push(...batch);
           selected=iso(new Date(row.start));view=plan?"planner":"log";
-        },plan?"Schedule block saved":"Session saved");
+        },()=>savedNotice(plan?"Schedule block saved":"Session saved",warning));
       }});
   }
   function remove(key,id){
@@ -746,6 +906,7 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
   }
   APP.actions={
     ...projectActions(),
+    "category-new":addCategory,
     home:()=>jump(today(),"planner"),prev:()=>jump(addDays(selected,-7)),next:()=>jump(addDays(selected,7)),
     select:day=>jump(day),"open-day":day=>jump(day,"planner"),
     "new-block":()=>editInterval("blocks"),"new-session":()=>editInterval("sessions"),
