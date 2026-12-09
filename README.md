@@ -9,7 +9,7 @@ no account, no server, nothing sent anywhere.
 |---|---|---|
 | [Daybook](./daybook/) | Tasks, today's focus, habit streaks | `daybook.v2` |
 | [Coffer](./coffer/) | Ledger, budgets, plans, goals, debts, investments, grants | `coffer.v2` |
-| [Tempo](./tempo/) | Schedules, project hours and budgets, flexible workdays, and project calendars | `tempo.v1` |
+| [Tempo](./tempo/) | Schedules, project hours and budgets, flexible workdays, project calendars, tasks and notes | `tempo.v1` |
 | [Kitchen](./kitchen/) | Weekly meal plan, one merged shopping list | `kitchen.v1` |
 | [Timesheet](./timesheet/) | Hours per client, then invoice them | `timesheet.v1` |
 | [Bustan](./garden/) | Plants, watering by real weather, seasonal almanac | `bustan.v1` |
