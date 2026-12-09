@@ -213,6 +213,9 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
 .block-shift{margin:7px 0 10px}.lengths{margin-top:5px}.block-picker button{min-height:34px;padding:4px 8px;border:1px solid var(--line);border-radius:5px;background:var(--surface);font-size:13px;font-weight:600}
 .lengths button{flex:1 1 auto}.lengths button[aria-pressed=true]{background:var(--pine);color:var(--onpine);border-color:var(--pine)}
 .length-readout{font-size:13px;color:var(--dim)}
+.block-picker [data-opening]{color:var(--clay);margin-inline-start:auto}
+.opening-result{font-size:13px;color:var(--ink);overflow-wrap:anywhere}
+.opening-result:not(:empty){margin:0 0 10px}
 </style>
 </head>
 <body>
@@ -1006,6 +1009,68 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
       s.running=null;selected=iso(new Date(end));view="log";
     },"Session saved");
   }
+  function repeatOffsets(repeat){
+    if(repeat==="Daily for 7 days")return [0,1,2,3,4,5,6];
+    if(repeat==="Weekly for 4 weeks")return [0,7,14,21];
+    return [0];
+  }
+  function shiftLocalTime(stamp,days){
+    if(!days)return stamp; // Keep the exact instant during the repeated autumn hour.
+    const date=new Date(stamp);
+    date.setDate(date.getDate()+days);
+    return date.getTime();
+  }
+  function bookedOn(day,itemId){
+    const range=bounds(day);
+    const meetings=[];
+    for(const p of state.projects){
+      for(const date of [addDays(day,-1),day]){
+        const m=weeklyMeeting(p,date);
+        if(m && portion(m,range))meetings.push(m);
+      }
+    }
+    return state.blocks.filter(r=>r.id!==itemId && portion(r,range)>0).concat(meetings);
+  }
+  function openingsOn(day,itemId){
+    const [start,end]=bounds(day);
+    const gaps=[];
+    let cursor=start;
+    for(const b of bookedOn(day,itemId).sort((a,b)=>a.start-b.start)){
+      if(b.start>cursor)gaps.push({start:cursor,end:b.start});
+      cursor=Math.max(cursor,b.end);
+    }
+    if(cursor<end)gaps.push({start:cursor,end});
+    return gaps;
+  }
+  function findOpening(start,length,repeat,project,itemId){
+    const day=iso(new Date(start));
+    const offsets=repeatOffsets(repeat);
+    const windows=[];
+    for(const offset of offsets){
+      const date=addDays(day,offset);
+      if(project && !activeOn(project,date)){
+        return {message:`${project.name} is unavailable on ${formatDate(date,{month:"short",day:"numeric"})}. Choose another date.`};
+      }
+      windows.push(openingsOn(date,itemId));
+    }
+    // Search the editor's minute grid. For a series, compare the same local
+    // times the Save action will use, even across a change in UTC offset.
+    const dayEnd=bounds(day)[1];
+    for(let t=start;t+length<=dayEnd;t=(Math.floor(t/60000)+1)*60000){
+      const fits=offsets.every((offset,i)=>{
+        const a=shiftLocalTime(t,offset),b=shiftLocalTime(t+length,offset);
+        return b>a && windows[i].some(g=>a>=g.start && b<=g.end);
+      });
+      if(fits){
+        const times=`${timeOf(t)}–${timeOf(t+length)}`;
+        const when=offsets.length>1?" on every repeat date":"";
+        return {start:t,message:t===start?`${times} is already open${when}.`:`Found ${times}${when}.`};
+      }
+    }
+    const reason=offsets.length>1?" across all repeat dates":"";
+    return {message:`No ${duration(length)} opening fits before midnight${reason}. Try an earlier start, a shorter block, or another date.`};
+  }
+
   function attachBlockPicker(exact,stamp,itemId){
     const startField=document.getElementById("mf_start"),endField=document.getElementById("mf_end");
     const minute=60000;
@@ -1016,31 +1081,36 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
       <div class="day-lane"><div class="day-track" aria-hidden="true"><div class="booked"></div><i class="selection"></i></div>
       <input id="block-start-slider" type="range" min="0" step="1" aria-label="Move block start time"></div>
       <div class="day-scale"><span class="day-start"></span><span class="busy-key">Scheduled</span><span>24:00</span></div>
-      <div class="block-shift" role="group" aria-label="Shift block by 15 minutes">
+      <div class="block-shift" role="group" aria-label="Move block">
         <button type="button" data-shift="-15" aria-label="Move 15 minutes earlier">−15 min</button>
-        <button type="button" data-shift="15" aria-label="Move 15 minutes later">+15 min</button></div>
+        <button type="button" data-shift="15" aria-label="Move 15 minutes later">+15 min</button>
+        <button type="button" data-opening title="Find a free time from this start to midnight">Find next opening</button></div>
+      <p class="opening-result" role="status" aria-live="polite"></p>
       <div class="between"><span class="label">Duration</span><output class="length-readout"></output></div>
       <div class="lengths" role="group" aria-label="Preset duration">${[15,30,60,90,120,240].map(n=>`<button type="button" data-length="${n}">${duration(n*minute)}</button>`).join("")}</div>`;
     endField.closest(".field").after(picker);
     const slider=picker.querySelector("input");
     const selection=picker.querySelector(".selection");
     const lengthButtons=picker.querySelectorAll("[data-length]");
-    let dayStart,dayEnd,displayedDay="";
+    const findButton=picker.querySelector("[data-opening]");
+    const result=picker.querySelector(".opening-result");
+    let dayStart,dayEnd,displayedDay="",displayedState;
     function draw(){
       const start=stamp("start",startField.value),end=stamp("end",endField.value);
       const hasStart=Number.isFinite(start),valid=hasStart && end>start;
       const day=hasStart?iso(new Date(start)):"";
       slider.disabled=!hasStart;
       picker.querySelectorAll("button").forEach(b=>{b.disabled=!hasStart;});
-      if(day!==displayedDay){
+      findButton.disabled=!valid;
+      if(day!==displayedDay || displayedState!==state){
+        displayedState=state;
         displayedDay=day;
         const booked=picker.querySelector(".booked");
         booked.replaceChildren();
         if(day){
           [dayStart,dayEnd]=bounds(day);
           const span=dayEnd-dayStart;
-          for(const row of plannedWeek(weekStart(day))){
-            if(row.id===itemId || !portion(row,[dayStart,dayEnd]))continue;
+          for(const row of bookedOn(day,itemId)){
             const band=document.createElement("i");
             band.style.left=(Math.max(dayStart,row.start)-dayStart)/span*100+"%";
             band.style.width=portion(row,[dayStart,dayEnd])/span*100+"%";
@@ -1067,6 +1137,7 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
       lengthButtons.forEach(b=>b.setAttribute("aria-pressed",String(valid && end-start===Number(b.dataset.length)*minute)));
     }
     function syncStart(){
+      result.textContent="";
       const start=stamp("start",startField.value);
       if(Number.isFinite(start)){
         exact.start=start;
@@ -1076,6 +1147,7 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
       draw();
     }
     function syncEnd(){
+      result.textContent="";
       const start=stamp("start",startField.value),end=stamp("end",endField.value);
       if(Number.isFinite(end))exact.end=end;
       if(end>start)length=end-start;
@@ -1093,6 +1165,9 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
       startField.addEventListener(event,syncStart);
       endField.addEventListener(event,syncEnd);
     }
+    for(const id of ["mf_repeat","mf_projectId"]){
+      document.getElementById(id)?.addEventListener("change",()=>{result.textContent="";});
+    }
     slider.addEventListener("input",e=>{
       e.stopPropagation();
       setTime("start",dayStart+Number(slider.value)*minute);
@@ -1101,7 +1176,13 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
       const button=e.target.closest("button");
       if(!button)return;
       const start=stamp("start",startField.value);
-      if(button.hasAttribute("data-length"))setTime("end",start+Number(button.dataset.length)*minute);
+      if(button===findButton){
+        const project=projectById(document.getElementById("mf_projectId")?.value);
+        const repeat=document.getElementById("mf_repeat")?.value;
+        const found=findOpening(start,length,repeat,project,itemId);
+        if(found.start!==undefined && found.start!==start)setTime("start",found.start);
+        result.textContent=found.message;
+      }else if(button.hasAttribute("data-length"))setTime("end",start+Number(button.dataset.length)*minute);
       else setTime("start",start+Number(button.dataset.shift)*minute);
     });
     draw();
@@ -1136,15 +1217,8 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
     // Move both ends by local calendar days to keep a routine at the same
     // wall-clock time even when the clocks change between occurrences.
     function occurrences(row,repeat){
-      const count=repeat==="Daily for 7 days"?7:repeat==="Weekly for 4 weeks"?4:1;
-      const stride=repeat==="Weekly for 4 weeks"?7:1;
-      const shift=(stamp,days)=>{
-        const date=new Date(stamp);
-        date.setDate(date.getDate()+days);
-        return date.getTime();
-      };
-      return Array.from({length:count},(_,index)=>index===0?row:{
-        ...row,id:uid(),start:shift(row.start,index*stride),end:shift(row.end,index*stride)
+      return repeatOffsets(repeat).map(days=>days===0?row:{
+        ...row,id:uid(),start:shiftLocalTime(row.start,days),end:shiftLocalTime(row.end,days)
       });
     }
     function batchIssue(batch){
