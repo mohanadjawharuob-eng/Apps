@@ -179,6 +179,24 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
 .overlap-note{margin:12px 0;padding:10px 13px;border-inline-start:3px solid var(--clay);border-radius:4px;background:var(--wash);font-size:13px;overflow-wrap:anywhere}
 .overlap-note strong{color:var(--clay)}.overlap-note ul{margin:3px 0 0;padding-inline-start:18px}
 .conflict-preview{margin-inline:1.25rem}.data-row .category{min-width:0;overflow-wrap:anywhere}
+.notebook-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
+.notebook-head{flex-wrap:wrap}.scope-picker{display:grid;gap:3px;min-width:0;max-width:100%}
+.notebook-grid .panel,.planner-tasks{border-top:3px solid var(--work)}.notebook-grid .panel+ .panel{border-top-color:var(--personal)}
+.task-line{display:flex;align-items:center;gap:4px;border-top:1px solid var(--line)}
+.task-check{display:grid;place-items:center;min-width:40px;min-height:44px;color:var(--onpine)}
+.task-check span{width:20px;height:20px;border:1.5px solid var(--dim);border-radius:5px;display:grid;place-items:center}
+.finished .task-check span{background:var(--pine);border-color:var(--pine)}
+.finished .paper-entry strong{text-decoration:line-through;color:var(--dim)}
+.paper-entry{display:block;text-align:left;min-width:0;padding:12px 4px;width:100%;overflow-wrap:anywhere}
+.paper-entry:hover{background:var(--wash)}.paper-entry strong,.paper-entry small{display:block}
+.paper-entry small{color:var(--dim);font-size:12px;margin-top:3px}.late{color:var(--clay)}
+.task-start{flex-shrink:0;width:34px;min-height:34px}.task-start svg{width:13px}
+.note-line{border-top:1px solid var(--line)}.note-line strong{font:21px var(--serif);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.note-preview{white-space:pre-line;color:var(--dim);font-size:14px;margin-top:5px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.done-tasks{margin-top:12px}.done-tasks summary{font-size:13px;font-weight:600;cursor:pointer;padding:8px 0}
+.planner-tasks{margin-top:18px}.scope-picker select{max-width:320px}
+@media(min-width:761px) and (max-width:980px){.topbar{gap:20px;width:calc(100% - 40px)}nav{gap:15px}.tab{gap:5px}}
+@media(max-width:760px){.notebook-grid{grid-template-columns:1fr;gap:14px}.scope-picker{width:100%}.scope-picker select{max-width:100%}}
 </style>
 </head>
 <body>
@@ -190,6 +208,7 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
 'use strict';
   const defaultCategories = ["Work", "Personal", "Break"];
   const paths = {
+    notebook: '<rect x="5" y="3" width="15" height="18" rx="2"/><path d="M9 3v18m3-12h5m-5 4h4"/>',
     planner: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-14 4h3"/>',
     log: '<circle cx="12" cy="12" r="8.5"/><path d="M12 6v6l4 2"/>',
     week: '<path d="M4 20h16M6 16v-5m6 5V4m6 12V8"/>',
@@ -488,6 +507,7 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
       ${p.meeting?`<p class="muted">Weekly meeting · ${["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][p.meeting.day]} ${esc(p.meeting.at)} · ${p.meeting.minutes} min</p>`:""}
       <div class="actions">${state.running?"":action("project-start","Start timer","btn","play",p.id)}${action("project-log","Log time","btn","",p.id)}
       ${p.shift?action("project-shift","Plan workday","btn","",p.id):action("project-plan","Plan block","btn","",p.id)}
+      ${action("notebook-open","Tasks & notes","btn","notebook",p.id)}
       ${action("project-calendar","Calendar","textbtn","",p.id)}
       ${p.mode==="visits"?action("attendance","Attendance","btn","",p.id):""}</div></article>`;
     }).join("");
@@ -616,6 +636,139 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
     };
   }
 
+  // "*" shows all projects. An empty project ID is the general inbox.
+  let notebookScope="*";
+  function projectField(value,unassigned){
+    return {key:"projectId",label:"Project",type:"select",span:true,value:value||"",
+      options:[{value:"",label:unassigned},...state.projects.map(p=>({value:p.id,label:p.name}))]};
+  }
+  function readNotebook(items,projects){
+    if(!Array.isArray(items))throw new Error("Invalid notebook.");
+    const ids=new Set();
+    for(const item of items){
+      if(!item || typeof item.id!=="string" || !item.id || ids.has(item.id) ||
+        typeof item.title!=="string" || typeof item.body!=="string" ||
+        !(item.projectId==="" || projects.some(p=>p.id===item.projectId)) ||
+        !Number.isFinite(item.updatedAt) || !Number.isFinite(new Date(item.updatedAt).getTime())){
+        throw new Error("Invalid notebook entry.");
+      }
+      if(item.kind==="task"){
+        if(!item.title.trim() || typeof item.done!=="boolean" || !(item.due==="" || validDate(item.due)))throw new Error("Invalid task.");
+      }else if(item.kind!=="note" || !item.body.trim()){
+        throw new Error("Invalid note.");
+      }
+      ids.add(item.id);
+    }
+    return items;
+  }
+  function notebookTitle(item){
+    return item.title || item.body.trimStart().split("\n",1)[0];
+  }
+  function taskOrder(a,b){
+    if(a.due!==b.due)return (a.due||"9999-99-99").localeCompare(b.due||"9999-99-99");
+    return b.updatedAt-a.updatedAt;
+  }
+  function taskRow(t){
+    const due=t.due?formatDate(t.due,{month:"short",day:"numeric",year:"numeric"}):"";
+    const late=t.due && t.due<today() && !t.done;
+    const label=t.done?"Reopen":"Complete";
+    return `<div class="task-line${t.done?" finished":""}">
+      <button class="task-check" data-act="task-toggle" data-id="${esc(t.id)}" data-done="${t.done}" aria-label="${label} ${esc(t.title)}" aria-pressed="${t.done}"><span aria-hidden="true">${t.done?"✓":""}</span></button>
+      <button class="paper-entry" data-act="notebook-edit" data-id="${esc(t.id)}"><strong>${esc(t.title)}</strong>
+      <small>${esc(projectName(t.projectId)||"General inbox")}${due?` · <span class="${late?"late":""}">${late?"Overdue":"Due"} ${esc(due)}</span>`:""}</small></button>
+      ${!t.done && !state.running?`<button class="task-start iconbtn" data-act="task-timer" data-id="${esc(t.id)}" aria-label="Start timer for ${esc(t.title)}" title="Start timer">${icon("play")}</button>`:""}</div>`;
+  }
+  function noteRow(n){
+    const modified=new Date(n.updatedAt).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"});
+    const preview=n.title?n.body:n.body.trimStart().split("\n").slice(1).join("\n").trim();
+    return `<button class="paper-entry note-line" data-act="notebook-edit" data-id="${esc(n.id)}">
+      <strong>${esc(notebookTitle(n))}</strong>${preview?`<span class="note-preview">${esc(preview)}</span>`:""}
+      <small>${esc(projectName(n.projectId)||"General inbox")} · ${esc(modified)}</small></button>`;
+  }
+  function notebookView(){
+    if(notebookScope!=="*" && notebookScope && !projectById(notebookScope))notebookScope="*";
+    const visible=state.notebook.filter(item=>notebookScope==="*" || item.projectId===notebookScope);
+    const tasks=visible.filter(i=>i.kind==="task").sort(taskOrder);
+    const open=tasks.filter(t=>!t.done),done=tasks.filter(t=>t.done);
+    const notes=visible.filter(i=>i.kind==="note").sort((a,b)=>b.updatedAt-a.updatedAt);
+    const options=[{value:"*",label:"All projects"},...projectField("","General inbox").options];
+    return `<div class="headline notebook-head"><h1>Tasks &amp; notes</h1>
+      <div class="scope-picker"><label class="label" for="notebook-project">Filter by project</label><select id="notebook-project">${options.map(o=>`<option value="${esc(o.value)}"${o.value===notebookScope?" selected":""}>${esc(o.label)}</option>`).join("")}</select></div></div>
+      <div class="notebook-grid"><section class="panel"><div class="sectionhead"><h2>Tasks</h2>${action("task-new","Add task","btn primary","plus")}</div>
+      ${open.length?open.map(taskRow).join(""):'<p class="muted">No open tasks.</p>'}
+      ${done.length?`<details class="done-tasks"${showDone?" open":""}><summary>Completed (${done.length})</summary>${done.map(taskRow).join("")}</details>`:""}</section>
+      <section class="panel"><div class="sectionhead"><h2>Notes</h2>${action("note-new","Add note","btn","plus")}</div>
+      ${notes.length?notes.map(noteRow).join(""):'<p class="muted">No notes here yet.</p>'}</section></div>`;
+  }
+  let showDone=false;
+  function plannerTasks(){
+    const tasks=state.notebook.filter(t=>t.kind==="task" && !t.done && t.due &&
+      (t.due===selected || (selected===today() && t.due<selected))).sort(taskOrder);
+    if(!tasks.length)return "";
+    return `<section class="panel planner-tasks"><div class="sectionhead"><h2>Tasks due</h2>${action("notebook-open","All tasks","textbtn","","*")}</div>${tasks.map(taskRow).join("")}</section>`;
+  }
+  function editNotebookItem(kind,original){
+    const isTask=kind==="task";
+    const scope=original?.projectId ?? (notebookScope==="*"?"":notebookScope);
+    const fields=[
+      {key:"title",label:isTask?"Task":"Title (optional)",value:original?.title||"",span:true},
+      {key:"body",label:isTask?"Details (optional)":"Note",type:"textarea",rows:isTask?3:7,value:original?.body||"",span:true},
+      projectField(scope,"General inbox")
+    ];
+    if(isTask)fields.push({key:"due",label:"Due date (optional)",type:"date",value:original?.due||"",span:true});
+    openModal({title:(original?"Edit ":"Add ")+kind,wide:true,fields,confirmLabel:"Save "+kind,
+      validate:v=>{
+        if(isTask && !v.title.trim())return "Give the task a name.";
+        if(!isTask && !v.body.trim())return "Write something in the note.";
+        if(isTask && v.due && !validDate(v.due))return "Choose a valid due date.";
+      },
+      extraBody:original?action("notebook-delete","Delete "+kind,"textbtn","",original.id):"",
+      onConfirm:v=>{
+        let message=isTask?"Task saved":"Note saved";
+        change(s=>{
+          const index=original?s.notebook.findIndex(i=>i.id===original.id):-1;
+          const current=s.notebook[index];
+          // Preserve both drafts if another tab edits the same text while
+          // this dialog is open. A checkbox change alone can be merged.
+          const copy=original && (!current || ["title","body","projectId","due"].some(k=>original[k]!==current[k]));
+          const projectId=s.projects.some(p=>p.id===v.projectId)?v.projectId:"";
+          const item={id:current && !copy?current.id:uid(),kind,projectId,title:v.title.trim(),body:v.body,updatedAt:Date.now()};
+          if(isTask){item.done=copy?false:current?.done||false;item.due=v.due;}
+          if(current && !copy)s.notebook[index]=item;
+          else s.notebook.push(item);
+          if(copy)message="The original changed in another tab. Your edit was saved as a separate "+kind+".";
+          if(view==="notebook" && notebookScope!=="*")notebookScope=projectId;
+        },()=>message);
+      }});
+  }
+  function deleteNotebookItem(id){
+    const item=state.notebook.find(i=>i.id===id);
+    if(!item)return;
+    confirmAction({title:"Delete this "+item.kind+"?",message:esc(notebookTitle(item)),confirmLabel:"Delete"},()=>change(s=>{
+      const current=s.notebook.find(i=>i.id===id);
+      if(!current || JSON.stringify(current)!==JSON.stringify(item))return "This item changed. Reopen it before deleting.";
+      s.notebook=s.notebook.filter(i=>i.id!==id);
+    },"Deleted"));
+  }
+  function notebookActions(){
+    return {
+      "notebook-open":scope=>{notebookScope=scope;showDone=false;jump(selected,"notebook");window.scrollTo(0,0);},
+      "task-new":()=>editNotebookItem("task"),"note-new":()=>editNotebookItem("note"),
+      "notebook-edit":id=>{const item=state.notebook.find(i=>i.id===id);if(item)editNotebookItem(item.kind,item);},
+      "notebook-delete":deleteNotebookItem,
+      "task-toggle":(id,button)=>change(s=>{
+        const task=s.notebook.find(i=>i.id===id && i.kind==="task");
+        if(!task)return "This task was removed.";
+        task.done=button.dataset.done!=="true";
+        task.updatedAt=Date.now();
+      },button.dataset.done==="true"?"Task reopened":"Task completed"),
+      "task-timer":id=>{
+        const task=state.notebook.find(i=>i.id===id && i.kind==="task");
+        if(task)begin(task.title,projectById(task.projectId)?.category||"Work",task.projectId);
+      }
+    };
+  }
+
   function validateBook(data){
     const categories=data?.categories ?? [...defaultCategories];
     if(!Array.isArray(categories)||!categories.every(validCategory)||!defaultCategories.every(c=>categories.includes(c)) ||
@@ -627,19 +780,23 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
     if(data?.version!==1 || !["blocks","sessions"].every(k=>Array.isArray(data[k]) && data[k].every(validRow) && new Set(data[k].map(r=>r.id)).size===data[k].length) || !(data.running===null || validCore(data.running))){
       throw new Error("This file does not contain a valid Tempo planner.");
     }
-    return {version:1,projects,categories,blocks:data.blocks,sessions:data.sessions,running:data.running};
+    return {version:1,projects,categories,notebook:readNotebook(data.notebook===undefined?[]:data.notebook,projects),blocks:data.blocks,sessions:data.sessions,running:data.running};
   }
   let selected=today();
   let observedDay=selected;
   let observedMinute="";
   const APP={
     storeKey:"tempo.v1",
-    tabs:[{id:"planner",label:"Planner",ico:icon("planner")},{id:"log",label:"Time log",ico:icon("log")},{id:"week",label:"Week",ico:icon("week")},{id:"projects",label:"Projects",ico:icon("data")}],
-    blank:()=>({version:1,categories:[...defaultCategories],projects:[],blocks:[],sessions:[],running:null}),hydrate:validateBook,
+    tabs:[{id:"planner",label:"Planner",ico:icon("planner")},{id:"log",label:"Time log",ico:icon("log")},{id:"week",label:"Week",ico:icon("week")},{id:"projects",label:"Projects",ico:icon("data")},{id:"notebook",label:"Notebook",ico:icon("notebook")}],
+    blank:()=>({version:1,categories:[...defaultCategories],projects:[],notebook:[],blocks:[],sessions:[],running:null}),hydrate:validateBook,
     renderView:screen,
     afterRender(){
       tick();
       announceActiveOverlaps();
+      const scope=document.querySelector("#notebook-project");
+      if(scope)scope.onchange=()=>{notebookScope=scope.value;showDone=false;render();};
+      const completed=document.querySelector(".done-tasks");
+      if(completed)completed.ontoggle=()=>{if(completed.isConnected)showDone=completed.open;};
       const picker=document.querySelector("#date-picker");
       if(picker){
         picker.onchange=()=>{if(picker.value){selected=picker.value;render();}};
@@ -671,6 +828,7 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
   }
   function screen(tab){
     observedMinute=dateField(Date.now());
+    if(tab==="notebook")return notebookView();
     const week=weekStart(selected);
     const title={planner:"Daily planner",log:"Time log",week:"Week in review",projects:"My projects"}[tab];
     const header=`<div class="headline"><div><p class="eyebrow">${esc(formatDate(selected,{weekday:"long",month:"long",day:"numeric"}))}</p><h1>${title}</h1></div>
@@ -678,7 +836,7 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
       <input id="date-picker" type="date" aria-label="Choose a date" value="${selected}"></label></div>`;
     if(tab==="projects")return header+projectsView();
     const range=tab==="week" ? bounds(week,7) : bounds(selected);
-    return header+(tab==="week" ? "" : timerHero())+`<div class="columns">${tab==="week" ? weekly(week) : agenda(tab)}${balance(range,tab==="week")}</div>`;
+    return header+(tab==="week" ? "" : timerHero())+`<div class="columns">${tab==="week" ? weekly(week) : agenda(tab)}${balance(range,tab==="week")}</div>`+(tab==="planner"?plannerTasks():"");
   }
   function timerHero(){
     const run=state.running;
@@ -809,8 +967,7 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
   function basicFields(title,category,projectId){
     const fields=[{key:"title",label:"Activity",value:title,placeholder:"What are you working on?",span:true},
       ...categoryFields(category)];
-    if(state.projects.length)fields.push({key:"projectId",label:"Project",type:"select",span:true,
-      value:projectId||"",options:[{value:"",label:"Unassigned"},...state.projects.map(p=>({value:p.id,label:p.name}))]});
+    if(state.projects.length)fields.push(projectField(projectId,"Unassigned"));
     return fields;
   }
   function begin(title="",category="Work",projectId=""){
@@ -901,11 +1058,15 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
     },"Entry deleted"));
   }
   function describe(data){
-    try{validateBook(data);return `${data.blocks.length} schedule blocks and ${data.sessions.length} saved sessions`;}
+    try{
+      const book=validateBook(data), tasks=book.notebook.filter(i=>i.kind==="task").length;
+      return `${book.blocks.length} schedule blocks, ${book.sessions.length} sessions, ${tasks} tasks and ${book.notebook.length-tasks} notes`;
+    }
     catch{return null;}
   }
   APP.actions={
     ...projectActions(),
+    ...notebookActions(),
     "category-new":addCategory,
     home:()=>jump(today(),"planner"),prev:()=>jump(addDays(selected,-7)),next:()=>jump(addDays(selected,7)),
     select:day=>jump(day),"open-day":day=>jump(day,"planner"),
@@ -917,7 +1078,7 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
     "delete-block":id=>remove("blocks",id),"delete-session":id=>remove("sessions",id),
     start:()=>begin(),stop:finish,
     active:()=>openModal({title:state.running?.title||"Running session",message:"The timer continues when you close Tempo.",confirmLabel:"Stop & save",onConfirm:finish}),
-    data:()=>openModal({title:"Your data",message:"Tempo saves your schedule and time log in this browser. A backup lets you move them to another device.",extraBody:`<div class="actions">${action("backup","Export backup")}${action("restore","Restore backup")}</div>`,confirmLabel:"Done"}),
+    data:()=>openModal({title:"Your data",message:"Tempo saves your schedule, time log, tasks and notes in this browser. A backup lets you move them to another device.",extraBody:`<div class="actions">${action("backup","Export backup")}${action("restore","Restore backup")}</div>`,confirmLabel:"Done"}),
     backup:()=>backupDialog("tempo-"+today()+".json",JSON.stringify(state,null,2),describe(state)),
     restore:()=>restoreDialog(describe,data=>confirmAction({title:"Replace this planner?",message:esc(describe(data)),confirmLabel:"Restore backup"},()=>{
       change(s=>{Object.assign(s,validateBook(data));},"Backup restored");
