@@ -159,6 +159,7 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
   .alarm-box p { margin: 0.35rem 0 0.7rem; font-size: 0.84rem; line-height: 1.55; }
   .alarm-acts { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 @media(max-width:760px){
+  html{scroll-padding-bottom:calc(60px + env(safe-area-inset-bottom))}
   .topbar,.view{width:calc(100% - 32px)}.topbar{min-height:58px;gap:15px}.wordmark{font-size:27px}.wordmark img{width:30px;height:30px}
   nav{position:fixed;z-index:10;bottom:0;left:0;right:0;background:var(--surface);border-top:1px solid var(--line);padding:4px 10px calc(4px + env(safe-area-inset-bottom));gap:0;justify-content:space-around}
   .tab{flex:1;flex-direction:column;gap:3px;min-height:48px;font-size:11px}.tab[aria-current]{color:var(--clay)}.tab[aria-current]::after{display:none}
@@ -186,6 +187,11 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
 .task-check{display:grid;place-items:center;min-width:40px;min-height:44px;color:var(--onpine)}
 .task-check span{width:20px;height:20px;border:1.5px solid var(--dim);border-radius:5px;display:grid;place-items:center}
 .finished .task-check span{background:var(--pine);border-color:var(--pine)}
+.plan-line{display:flex;align-items:center;border-top:1px solid var(--line)}
+.plan-line .entry{flex:1;min-width:0;border:0}
+.plan-check{flex:0 0 44px}.plan-check:disabled{opacity:.38}
+.plan-check:not(.is-logged){color:var(--dim)}.plan-check svg{width:14px;height:14px}
+.plan-check.is-logged span{background:var(--pine);border-color:var(--pine)}
 .finished .paper-entry strong{text-decoration:line-through;color:var(--dim)}
 .paper-entry{display:block;text-align:left;min-width:0;padding:12px 4px;width:100%;overflow-wrap:anywhere}
 .paper-entry:hover{background:var(--wash)}.paper-entry strong,.paper-entry small{display:block}
@@ -465,20 +471,94 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
     return {id:`meeting-${p.id}-${day}`,projectId:p.id,title:p.name+" meeting",category:p.category,
       start,end:start+p.meeting.minutes*60000,meeting:true};
   }
-  function plannedWeek(start){
+  function plannedWeek(start,s=state){
     const extra=[];
     for(let n=0;n<7;n++){
       const day=addDays(start,n);
-      for(const p of state.projects){const m=weeklyMeeting(p,day);if(m)extra.push(m);}
+      for(const p of s.projects){const m=weeklyMeeting(p,day);if(m)extra.push(m);}
     }
-    return [...state.blocks,...extra];
+    return [...s.blocks,...extra];
+  }
+  function planKey(block){return block.meeting?block.id:"block-"+block.id;}
+  function planLink(block,projectId){
+    return {planKey:planKey(block),...(block.visit && projectId===block.projectId?{visit:true}:{})};
+  }
+  function sessionFor(s,block){return s.sessions.find(r=>r.planKey===planKey(block));}
+  // Match old and manually entered logs one-to-one. An overlap alone can be
+  // two different activities, even when they belong to the same project.
+  function linkMatchingSessions(s){
+    const free=s.sessions.filter(row=>!row.planKey);
+    if(!free.length)return;
+    const claimed=new Set(s.sessions.map(r=>r.planKey));
+    if(s.running?.planKey)claimed.add(s.running.planKey);
+    const signature=r=>JSON.stringify([r.projectId||"",r.category,r.title,r.start,r.end]);
+    const byTime=new Map();
+    for(const row of free){
+      const key=signature(row);
+      if(!byTime.has(key))byTime.set(key,[]);
+      byTime.get(key).push(row);
+    }
+    function match(block){
+      if(!block || claimed.has(planKey(block)))return;
+      const row=byTime.get(signature(block))?.pop();
+      if(row){Object.assign(row,planLink(block,row.projectId));claimed.add(row.planKey);}
+    }
+    s.blocks.forEach(match);
+    const projects=new Map(s.projects.map(p=>[p.id,p]));
+    for(const row of free){
+      const p=projects.get(row.projectId);
+      if(!row.planKey && p?.meeting)match(weeklyMeeting(p,iso(new Date(row.start))));
+    }
+  }
+  function planLogIssue(s,block){
+    if(sessionFor(s,block))return "This block is already logged.";
+    if(s.running?.planKey===planKey(block))return "A timer is already tracking this block.";
+    const current=plannedWeek(weekStart(iso(new Date(block.start))),s).find(b=>planKey(b)===planKey(block));
+    if(!current || JSON.stringify(current)!==JSON.stringify(block))return "This block changed. Open it again.";
+  }
+  function logBlock(key){
+    const block=plannedWeek(weekStart(selected)).find(b=>planKey(b)===key);
+    if(!block)return;
+    const couldBeThisBlock=r=>!r.planKey && overlap(r,block) &&
+      (block.projectId?r.projectId===block.projectId:!r.projectId && r.title===block.title && r.category===block.category);
+    const matches=state.sessions.filter(couldBeThisBlock);
+    let warning,notice;
+    function record(s,existingId){
+      const issue=planLogIssue(s,block);
+      if(issue)return issue;
+      if(block.end>Date.now())return "You can log this block once it ends.";
+      if(existingId){
+        const existing=s.sessions.find(r=>r.id===existingId);
+        if(!existing || !couldBeThisBlock(existing))return "This session changed. Tap the block again.";
+        Object.assign(existing,planLink(block,existing.projectId));
+        notice="Linked existing log · "+duration(existing.end-existing.start);
+        return;
+      }
+      if(!matches.length && s.sessions.some(couldBeThisBlock))return "A matching session was just added. Tap the block again to review it.";
+      const {title,category,projectId,start,end}=block;
+      const row={id:uid(),title,category,projectId,start,end,...planLink(block,projectId)};
+      warning=batchWarnings([row],"sessions",s)[0];
+      s.sessions.push(row);
+      notice="Logged "+duration(block.end-block.start)+" · "+block.title;
+    }
+    const commit=existingId=>change(s=>record(s,existingId),()=>savedNotice(notice,warning));
+    if(!matches.length){commit();return;}
+    openModal({title:"Already logged this time?",message:`Choose a session for ${esc(block.title)} or log the planned hours separately.`,
+      fields:[{key:"session",label:"Time log entry",type:"select",span:true,value:matches[0].id,
+        options:[...matches.map(r=>({value:r.id,label:`${timeOf(r.start)}–${timeOf(r.end)} · ${r.title} (${duration(r.end-r.start)})`})),{value:"",label:"Add a separate log for the planned hours"}]}],
+      confirmLabel:"Confirm",onConfirm:v=>commit(v.session)});
   }
   function inRange(row,range){return portion(row,range)>0;}
-  function dayBank(p,start){
+  function attendedDays(p,s){
+    const days=new Set(p.attended);
+    for(const r of s.sessions)if(r.visit && r.projectId===p.id)days.add(iso(new Date(r.start)));
+    return [...days];
+  }
+  function dayBank(p,start,attended){
     const limit=addDays(start,7);
     const priorTarget=start<=weekStart(p.from)?0:targetBefore(p,start);
-    const previous=p.attended.filter(d=>d<start && inTerm(p,d)).length;
-    const thisWeek=p.attended.filter(d=>d>=start && d<limit && inTerm(p,d)).length;
+    const previous=attended.filter(d=>d<start && inTerm(p,d)).length;
+    const thisWeek=attended.filter(d=>d>=start && d<limit && inTerm(p,d)).length;
     return {opening:p.carry+previous-priorTarget,thisWeek};
   }
   function projectSummary(p,plans,logs,range,start){
@@ -501,9 +581,9 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
       return {metric:`${hours(Math.abs(diff)*hour)} ${diff<0?"above target":"left this week"}`,detail:`${hours(actual)} of ${decimal(goal)}h logged · ${hours(planned)} planned${toPlan}`,progress:goal?actual/(goal*hour):0};
     }
     if(p.mode==="visits"){
-      const bank=dayBank(p,start);
+      const attended=attendedDays(p,state),bank=dayBank(p,start,attended);
       const weekTarget=Math.min(p.goal,eligibleDays(p,start));
-      const visits=new Set(p.attended.filter(d=>d>=start && d<addDays(start,7)));
+      const visits=new Set(attended.filter(d=>d>=start && d<addDays(start,7)));
       for(const b of plans){
         const day=iso(new Date(b.start));
         if(b.visit && b.projectId===p.id && activeOn(p,day) && day>=start && day<addDays(start,7))visits.add(day);
@@ -598,11 +678,11 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
       },()=>savedNotice("Workday and commute scheduled",warning))});
   }
   function attendance(p){
-    const dates=p.attended.slice().sort().reverse();
-    openModal({title:"Record a day worked",message:`One completed visit credits one day to ${esc(p.name)}. Log the actual hours separately.`,
-      fields:[{key:"day",label:"Date attended",type:"date",value:selected}],extraBody:dates.length?`<details><summary>Recorded visits (${dates.length})</summary>${dates.map(day=>`<p>${esc(day)} ${action("attendance-remove","Remove","textbtn","",p.id+"|"+day)}</p>`).join("")}</details>`:"",
+    const dates=attendedDays(p,state).sort().reverse();
+    openModal({title:"Record a day worked",message:`Logging a scheduled on-site block credits a day to ${esc(p.name)}. You can also record a visit here.`,
+      fields:[{key:"day",label:"Date attended",type:"date",value:selected}],extraBody:dates.length?`<details><summary>Recorded visits (${dates.length})</summary>${dates.map(day=>`<p>${esc(day)} ${p.attended.includes(day)?action("attendance-remove","Remove manual visit","textbtn","",p.id+"|"+day):" · From time log"}</p>`).join("")}</details>`:"",
       validate:v=>!validDate(v.day)||v.day>today()||!activeOn(p,v.day)?"Choose a completed date within this project.":"",
-      onConfirm:v=>change(s=>{const project=s.projects.find(x=>x.id===p.id);if(!project)return "Project changed.";if(project.attended.includes(v.day))return "That day is already recorded.";project.attended.push(v.day);},"Workday recorded")});
+      onConfirm:v=>change(s=>{const project=s.projects.find(x=>x.id===p.id);if(!project)return "Project changed.";if(attendedDays(project,s).includes(v.day))return "That day is already recorded.";project.attended.push(v.day);},"Workday recorded")});
   }
   async function readSetupLink(){
     const payload=new URLSearchParams(location.hash.slice(1)).get("setup");
@@ -648,6 +728,8 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
       meeting:id=>{
         const p=projectById(id),m=weeklyMeeting(p,selected);
         if(!m)return;
+        const logged=sessionFor(state,m);
+        if(logged){editInterval("sessions",logged);return;}
         const past=m.end<=Date.now();
         openModal({title:m.title,message:`${timeOf(m.start)}–${timeOf(m.end)} · ${p.meeting.minutes} minutes planned. Log the actual time to count it toward this project.`,
           confirmLabel:past?"Log meeting":"Done",onConfirm:()=>{if(past)editInterval("sessions",null,p.category,m.title,id,m);}});
@@ -799,7 +881,11 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
     if(data?.version!==1 || !["blocks","sessions"].every(k=>Array.isArray(data[k]) && data[k].every(validRow) && new Set(data[k].map(r=>r.id)).size===data[k].length) || !(data.running===null || validCore(data.running))){
       throw new Error("This file does not contain a valid Tempo planner.");
     }
-    return {version:1,projects,categories,notebook:readNotebook(data.notebook===undefined?[]:data.notebook,projects),blocks:data.blocks,sessions:data.sessions,running:data.running};
+    const links=[...data.sessions,data.running].filter(r=>r && r.planKey!==undefined).map(r=>r.planKey);
+    if(links.some(key=>typeof key!=="string" || !key) || new Set(links).size!==links.length)throw new Error("Invalid links between blocks and logged time.");
+    const book={version:1,projects,categories,notebook:readNotebook(data.notebook===undefined?[]:data.notebook,projects),blocks:data.blocks,sessions:data.sessions,running:data.running};
+    linkMatchingSessions(book);
+    return book;
   }
   let selected=today();
   let observedDay=selected;
@@ -869,6 +955,13 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
   function tick(){
     const figure=document.getElementById("elapsed");
     if(!figure)return;
+    for(const button of document.querySelectorAll(".plan-check[data-log-after]")){
+      if(Number(button.dataset.logAfter)<=Date.now()){
+        button.disabled=false;
+        button.title=button.getAttribute("aria-label");
+        delete button.dataset.logAfter;
+      }
+    }
     if(state.running)figure.textContent=stopwatch(Date.now()-state.running.start);
     const canvas=document.querySelector(".dial");
     const date=new Date(),minute=date.getMinutes();
@@ -905,12 +998,23 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
       return `<button class="day ${sel?"sel":""}" data-act="select" data-id="${d}" aria-label="${formatDate(d,{dateStyle:"full"})}" aria-pressed="${sel}" ${items.some(i=>inRange(i,bounds(d)))?"data-has":""}><span class="weekday">${dayName(d)}</span><b>${parseISO(d).getDate()}</b></button>`;
     }).join("")}</div>`;
   }
+  function planCheck(block){
+    const key=planKey(block),logged=sessionFor(state,block);
+    const running=state.running?.planKey===key;
+    const future=!logged && !running && block.end>Date.now();
+    const label=logged?"Logged · Edit time for ":running?"View timer for ":"Log planned time for ";
+    const name=esc(label+block.title);
+    return `<button class="task-check plan-check${logged?" is-logged":""}" data-act="${logged?"edit-session":running?"active":"log-block"}" data-id="${esc(logged?logged.id:key)}"
+      aria-label="${name}" title="${future?"Available after the block ends":name}" ${future?`disabled data-log-after="${block.end}"`:""}>
+      <span aria-hidden="true">${logged?"✓":running?icon("log"):""}</span></button>`;
+  }
   function rows(items,key,range){
     return items.map(i=>{
       const start=Math.max(range[0],i.start);
       const end=i.end>=range[1]?"24:00":timeOf(i.end);
-      return `<button class="entry" data-act="${i.meeting?"meeting":i.live?"active":`edit-${key}`}" data-id="${esc(i.meeting?i.projectId:i.id)}"><span class="entry-time">${timeOf(start)}</span>${dot(i.category)}
+      const entry=`<button class="entry" data-act="${i.meeting?"meeting":i.live?"active":`edit-${key}`}" data-id="${esc(i.meeting?i.projectId:i.id)}"><span class="entry-time">${timeOf(start)}</span>${dot(i.category)}
          <span class="entry-info"><strong>${esc(i.title)}</strong><small>${key==="block" && projectById(i.routineProjectId||i.projectId)?.breaks.some(b=>selected>=b.start && selected<b.back)?"During project break · ":""}${esc(projectName(i.projectId)||i.category)} · ${i.live?"Running":i.meeting && i.start===i.end?"Meeting start":`until ${end}`}</small></span><span class="entry-tail">${i.meeting && i.start===i.end?"Weekly":esc(duration(portion(i,range)))}</span></button>`;
+      return key==="block"?`<div class="plan-line">${entry}${planCheck(i)}</div>`:entry;
     }).join("");
   }
   function agenda(tab){
@@ -923,6 +1027,7 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
     return `<section class="panel"><div class="sectionhead"><h2>${plan?"Schedule":"Sessions"}</h2>${weekArrows()}</div>
       ${weekstrip(items)}${breaks}${warnings}<div class="between listhead"><span class="kicker">${dayName(selected,"long")} · ${list.length} ${plan?"block":"session"}${list.length===1?"":"s"}</span>
       ${action(plan?"new-block":"new-session",plan?"Add block":"Log time","textbtn","plus")}</div>
+      ${plan && list.length?'<p class="hint">Tick a finished block to log its hours.</p>':""}
       ${list.length?rows(list,plan?"block":"session",range):`<div class="blank"><h3>${plan?"An open day":"No time logged"}</h3>
       <p>${plan?"Pick a starting point or add your own time block.":"Start the timer or log a session you’ve already finished."}</p>
       ${plan?`<div class="templates">${templates.map(([name,cat])=>`<button class="template" data-act="template" data-id="${cat}">${dot(cat)}${name}</button>`).join("")}</div>`:""}</div>`}</section>`;
@@ -959,7 +1064,7 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
       if(!bookTrouble.unsaved)state=loadState(APP.blank);
       if(bookTrouble.unread){alarmPaint();return;}
       const issue=edit(state);
-      if(!issue)save();
+      if(!issue){linkMatchingSessions(state);save();}
       render();toast(issue||(typeof message==="function"?message():message));
     };
     if(navigator.locks)return navigator.locks.request(APP.storeKey,write);
@@ -989,12 +1094,14 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
     if(state.projects.length)fields.push(projectField(projectId,"Unassigned"));
     return fields;
   }
-  function begin(title="",category="Work",projectId=""){
+  function begin(title="",category="Work",projectId="",block=null){
     openModal({title:"Start a session",confirmLabel:"Start timer",fields:basicFields(title,category,projectId),
       validate:v=>!v.title.trim()?"Give this session a name.":categoryProblem(v),
       onConfirm:v=>change(s=>{
         if(s.running)return "A session is already running.";
-        s.running={id:uid(),title:v.title.trim(),category:keepCategory(s,chosenCategory(v)),projectId:v.projectId||"",start:Date.now()};
+        if(block){const issue=planLogIssue(s,block);if(issue)return issue;}
+        s.running={id:uid(),title:v.title.trim(),category:keepCategory(s,chosenCategory(v)),projectId:v.projectId||"",start:Date.now(),
+          ...(block?planLink(block,v.projectId):{})};
         selected=today();
       },"Timer started")});
   }
@@ -1206,7 +1313,8 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
       options:["Once","Daily for 7 days","Weekly for 4 weeks"],span:true});
     function record(v){
       // Preserve seconds on clocked sessions when only their label changes.
-      return {...(item?.visit && v.projectId===item.projectId?{visit:true}:{}),...(item?.routineProjectId?{routineProjectId:item.routineProjectId}:{}),id:item?.id||uid(),category:chosenCategory(v),projectId:v.projectId||"",title:v.title.trim(),start:stamp("start",v.start),end:stamp("end",v.end)};
+      const link=preset?.meeting?planLink(preset,v.projectId):item?.planKey?{planKey:item.planKey}:{};
+      return {...link,...(item?.visit && v.projectId===item.projectId?{visit:true}:{}),...(item?.routineProjectId?{routineProjectId:item.routineProjectId}:{}),id:item?.id||uid(),category:chosenCategory(v),projectId:v.projectId||"",title:v.title.trim(),start:stamp("start",v.start),end:stamp("end",v.end)};
     }
     function intervalIssue(row){
       if(!row.title)return "Give this activity a name.";
@@ -1234,12 +1342,13 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
       if(plan)attachBlockPicker(exact,stamp,item?.id);
       previewWarnings(v=>batchWarnings(batchFor(v),key,state))();
     },title:item?`Edit ${kind}`:plan?"Add schedule block":"Log time",fields,confirmLabel:plan?"Save block":"Save session",
-      extraBody:item?`<div class="actions" style="margin-top:12px">${plan&&!state.running?action("track-block","Start timer","textbtn","play",item.id):""}${action("delete-"+kind,"Delete "+kind,"textbtn","",item.id)}</div>`:"",
+      extraBody:item?`<div class="actions" style="margin-top:12px">${plan&&!state.running&&!sessionFor(state,item)?action("track-block","Start timer","textbtn","play",item.id):""}${action("delete-"+kind,"Delete "+kind,"textbtn","",item.id)}</div>`:"",
       validate:v=>batchIssue(batchFor(v)),
       onConfirm:v=>{
         const row=record(v),batch=occurrences(row,v.repeat);
         change(s=>{
           if(!unchanged(s))return "This entry changed in another tab. Reopen it to edit.";
+          if(preset?.meeting){const issue=planLogIssue(s,preset);if(issue)return issue;}
           const problem=batchIssue(batch);
           if(problem)return problem;
           const category=keepCategory(s,row.category);
@@ -1276,7 +1385,8 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
     template:cat=>editInterval("blocks",null,cat,{Work:"Focus time",Break:"Lunch break",Personal:"Personal time"}[cat]),
     "edit-block":id=>editInterval("blocks",state.blocks.find(r=>r.id===id)),
     "edit-session":id=>editInterval("sessions",state.sessions.find(r=>r.id===id)),
-    "track-block":id=>{const r=state.blocks.find(b=>b.id===id);if(r)begin(r.title,r.category,r.projectId);},
+    "log-block":logBlock,
+    "track-block":id=>{const r=state.blocks.find(b=>b.id===id);if(r)begin(r.title,r.category,r.projectId,r);},
     "delete-block":id=>remove("blocks",id),"delete-session":id=>remove("sessions",id),
     start:()=>begin(),stop:finish,
     active:()=>openModal({title:state.running?.title||"Running session",message:"The timer continues when you close Tempo.",confirmLabel:"Stop & save",onConfirm:finish}),
