@@ -227,6 +227,56 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
 .block-picker [data-opening]{color:var(--clay);margin-inline-start:auto}
 .opening-result{font-size:13px;color:var(--ink);overflow-wrap:anywhere}
 .opening-result:not(:empty){margin:0 0 10px}
+.week-actions{flex-wrap:wrap;margin:0 0 18px}
+.week-actions .btn,.review-row .btn,.review-row .textbtn,.find-time{min-height:40px}
+.review{margin-top:18px;scroll-margin:14px}
+.review-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr));gap:10px 20px;margin:16px 0}
+.review-total,.review-row,.plan-draft{overflow-wrap:anywhere}
+.review-total{padding-left:10px;border-left:3px solid var(--work)}
+.review-total strong,.review-row strong{font-size:14px}
+.review-total span{display:block;color:var(--dim);font-size:13px}
+.review-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:14px 0;border-top:1px solid var(--line)}
+.review-row .actions{gap:6px;flex-wrap:wrap}
+.review summary,.work-windows summary{padding:10px 0;cursor:pointer;font-weight:600;font-size:14px}
+.plan-numbers,.forecast{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:13px;border-radius:8px;background:var(--wash);font-size:12px;color:var(--dim)}
+.plan-numbers b,.forecast b{display:block;font:23px/1.25 var(--serif);letter-spacing:-.04em;color:var(--ink);overflow-wrap:anywhere}
+.forecast .late b,.plan-numbers .late b{color:var(--clay)}
+.week-preview p{margin-top:10px;font-size:13px;color:var(--dim)}
+.plan-draft h4{margin:6px 0;font-weight:600}
+.plan-draft input,.slot-options input{accent-color:var(--pine)}
+.plan-draft input[type=checkbox],.slot-options input{width:18px;height:18px;margin:0;flex-shrink:0}
+.shift-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin:10px 0}
+.shift-days label{display:grid;position:relative;cursor:pointer}
+.shift-days input[type=checkbox]{position:absolute;opacity:0;width:100%;height:100%;cursor:pointer}
+.shift-days input:focus-visible+span{outline:2px solid var(--clay)}
+.shift-days span{padding:6px 0;border:1px solid var(--line);border-radius:6px;font-size:11px;text-align:center}
+.shift-days b{display:block;font:20px var(--serif)}
+.shift-days input:checked+span{color:var(--onpine);background:var(--pine)}
+.shift-days input:disabled+span{opacity:.44}
+.work-windows{border-top:1px solid var(--line);margin:12px 0}
+.hours-row,.draft-times{display:grid;grid-template-columns:63px repeat(2,minmax(0,1fr)) 50px;gap:6px;align-items:center;margin:7px 0;font-size:13px}
+.hours-row label,.slot-options label{display:flex;align-items:center;gap:7px;cursor:pointer}
+.hours-row small{text-align:right;font-size:12px;color:var(--dim)}
+.draft-times{grid-template-columns:repeat(2,minmax(0,1fr))}
+.plan-draft input[type=time]{min-height:40px;padding:5px;font-size:14px}
+.plan-draft input:disabled{opacity:.48}
+.slot-options{display:grid;gap:5px;margin:14px 0 10px}
+.slot-options label{font-size:14px;padding:10px;border:1px solid var(--line);border-radius:6px;min-height:44px}
+.slot-options label:has(input:checked){border-color:var(--pine);background:var(--wash)}
+.find-time{flex-shrink:0;padding:6px 9px;font-size:12px}
+@media(max-width:520px){
+  .hours-row{grid-template-columns:repeat(2,minmax(0,1fr));border-bottom:1px solid var(--line);padding:5px 0 8px}
+  .hours-row small{grid-row:1;grid-column:2}.hours-row small::after{content:" free"}
+  .hours-row label{min-height:30px}
+  .plan-draft input[type=time]{font-size:16px}
+  .week-actions .btn{flex:1 1 auto;padding:7px}
+  .review-row .btn{padding:7px}
+  .plan-numbers,.forecast{padding:10px;font-size:11px}
+  .plan-numbers b,.forecast b{font-size:20px}
+  .task-line .task-check{min-width:32px}
+  .task-line .paper-entry small{font-size:11px}
+}
+
 </style>
 </head>
 <body>
@@ -316,17 +366,18 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
     let day=nextMeetingDay([p],iso(new Date(row.start)));
     while(day && parseISO(day).getTime()<row.end){
       const meeting=weeklyMeeting(p,day);
-      const match=overlap(row,meeting);
+      const match=meeting && overlap(row,meeting);
       if(match)return match;
       day=nextMeetingDay([p],addDays(day,1));
     }
   }
   function routineWarnings(project,s){
     if(!project.meeting)return [];
-    const matches=s.blocks.map(row=>firstMeetingOverlap(row,project)).filter(Boolean);
+    const matches=s.blocks.filter(row=>!row.skipped).map(row=>firstMeetingOverlap(row,project)).filter(Boolean);
     for(const other of s.projects){
       if(other.id===project.id || other.meeting?.day!==project.meeting.day)continue;
-      const day=nextMeetingDay([project,other],selected);
+      let day=nextMeetingDay([project,other],selected);
+      while(day && (!weeklyMeeting(project,day)||!weeklyMeeting(other,day)))day=nextMeetingDay([project,other],addDays(day,1));
       if(day){
         const match=overlap(weeklyMeeting(project,day),weeklyMeeting(other,day));
         if(match)matches.push(match);
@@ -341,7 +392,7 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
     for(const row of batch){
       if(!Number.isFinite(row.start)||!Number.isFinite(row.end)||row.end<=row.start)continue;
       for(const other of [...existing,...previous]){
-        if(other.id===row.id)continue;
+        if(other.id===row.id || other.skipped)continue;
         const match=overlap(row,other);
         if(match)matches.push(match);
       }
@@ -418,6 +469,9 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
       !Number.isInteger(p.meeting.minutes)||p.meeting.minutes<=0||p.meeting.minutes+Number(p.meeting.at.slice(0,2))*60+Number(p.meeting.at.slice(3))>1440))return "Choose a weekly meeting that ends by midnight.";
     if(!Array.isArray(p.breaks)||p.breaks.some(b=>!b || typeof b.name!=="string" || !validDate(b.start) || !validDate(b.back) || b.start>=b.back))return "Check the project break dates.";
     if(!Array.isArray(p.attended)||!p.attended.every(validDate)||new Set(p.attended).size!==p.attended.length)return "Check the attendance dates.";
+    for(const dates of [p.skippedMeetings,p.movedMeetings]){
+      if(dates!==undefined && (!Array.isArray(dates)||!dates.every(validDate)))return "Check the meeting exceptions.";
+    }
     if(p.payRates!==undefined && (!Array.isArray(p.payRates)||p.payRates.some((r,i)=>payIssue(r)||(i && r.from<=p.payRates[i-1].from))))return "Check the project pay rates and their effective dates.";
     return "";
   }
@@ -472,19 +526,22 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
   }
 
   function activeOn(p,day){return inTerm(p,day) && !onBreak(p,day);}
-  function weeklyMeeting(p,day){
+  function weeklyMeeting(p,day,includeSkipped=false){
+    if(p.movedMeetings?.includes(day))return null;
+    const skipped=p.skippedMeetings?.includes(day);
+    if(skipped && !includeSkipped)return null;
     if(!p.meeting || !activeOn(p,day) || parseISO(day).getDay()!==p.meeting.day)return null;
     const start=Date.parse(day+"T"+p.meeting.at);
     return {id:`meeting-${p.id}-${day}`,projectId:p.id,title:p.name+" meeting",category:p.category,
-      start,end:start+p.meeting.minutes*60000,meeting:true};
+      start,end:start+p.meeting.minutes*60000,meeting:true,...(skipped?{skipped:true}:{})};
   }
-  function plannedWeek(start,s=state){
+  function plannedWeek(start,s=state,includeSkipped=false){
     const extra=[];
     for(let n=0;n<7;n++){
       const day=addDays(start,n);
-      for(const p of s.projects){const m=weeklyMeeting(p,day);if(m)extra.push(m);}
+      for(const p of s.projects){const m=weeklyMeeting(p,day,includeSkipped);if(m)extra.push(m);}
     }
-    return [...s.blocks,...extra];
+    return [...s.blocks.filter(b=>includeSkipped || !b.skipped),...extra];
   }
   function planKey(block){return block.meeting?block.id:"block-"+block.id;}
   function usesAttendance(project,day){
@@ -523,7 +580,7 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
       byTime.get(key).push(row);
     }
     function match(block){
-      if(!block || claimed.has(planKey(block)))return;
+      if(!block || block.skipped || claimed.has(planKey(block)))return;
       const row=byTime.get(signature(block))?.pop();
       if(row){Object.assign(row,planLink(block,row.projectId,s.projects));claimed.add(row.planKey);}
     }
@@ -540,7 +597,7 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
     const current=plannedWeek(weekStart(iso(new Date(block.start))),s).find(b=>planKey(b)===planKey(block));
     if(!current || JSON.stringify(current)!==JSON.stringify(block))return "This block changed. Open it again.";
   }
-  function logBlock(key){
+  function logBlock(key,review=false){
     const block=plannedWeek(weekStart(selected)).find(b=>planKey(b)===key);
     if(!block)return;
     const couldBeThisBlock=r=>!r.planKey && overlap(r,block) &&
@@ -565,7 +622,13 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
       s.sessions.push(row);
       notice="Logged "+duration(block.end-block.start)+" · "+block.title;
     }
-    const commit=existingId=>change(s=>record(s,existingId),()=>savedNotice(notice,warning));
+    function commit(existingId){
+      if(review && !existingId){
+        editInterval("sessions",null,block.category,block.title,block.projectId,block,true);
+        return;
+      }
+      change(s=>record(s,existingId),()=>savedNotice(notice,warning));
+    }
     if(!matches.length){commit();return;}
     openModal({title:"Already logged this time?",message:`Choose a session for ${esc(block.title)} or log the planned hours separately.`,
       fields:[{key:"session",label:"Time log entry",type:"select",span:true,value:matches[0].id,
@@ -672,6 +735,154 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
     const thisWeek=attended.filter(d=>d>=start && d<limit && inTerm(p,d)).length;
     return {opening:p.carry+previous-priorTarget,thisWeek};
   }
+  function defaultHours(){
+    return Array.from({length:7},(_,i)=>i<5?["09:00","18:00"]:null);
+  }
+  function validHours(hours){
+    return Array.isArray(hours) && hours.length===7 && hours.every(pair=>pair===null ||
+      (Array.isArray(pair) && pair.length===2 && pair.every(validTime) && pair[0]<pair[1]));
+  }
+  function dayWindow(day,hours){
+    const pair=hours[(parseISO(day).getDay()+6)%7];
+    if(!pair)return null;
+    const [start,end]=pair.map(time=>Date.parse(day+"T"+time));
+    return [Math.max(start,Math.ceil(Date.now()/60000)*60000),end];
+  }
+  function slotsOn(day,hours,plans){
+    const range=dayWindow(day,hours);
+    return range && range[0]<range[1]?freeIntervals(plans,range):[];
+  }
+  function shortDay(day){
+    return formatDate(day,{weekday:"short",month:"short",day:"numeric"});
+  }
+  function contractForecast(p,spent){
+    const now=Date.now(),first=today();
+    const end=p.until || addDays(first,83);
+    const plans=state.blocks.filter(b=>b.projectId===p.id && b.end>now && !b.skipped);
+    // A recurring meeting with no end date needs a finite forecast window.
+    if(p.meeting){
+      let day=nextMeetingDay([p],first);
+      while(day && day<=end){
+        const meeting=weeklyMeeting(p,day);
+        if(meeting)plans.push(meeting);
+        day=nextMeetingDay([p],addDays(day,1));
+      }
+    }
+    const booked=bookedTime(p,plans,[now,Infinity])/hour;
+    const free=p.goal*8-spent-booked;
+    const remaining=Number(Math.abs(free/8).toFixed(2)).toLocaleString();
+    return `<div class="forecast"><div><span>Used</span><b>${esc(duration(spent*hour))}</b></div>
+      <div><span>Booked</span><b>${esc(duration(booked*hour))}</b></div>
+      <div class="${free<0?"late":""}"><span>${free<0?"Over budget":"Available"}</span><b>${remaining}d</b></div></div>
+      ${p.meeting && !p.until?'<p class="muted">Includes recurring meetings for the next 12 weeks.</p>':""}`;
+  }
+
+  function bookedTime(p,plans,range){
+    const logged=new Set(state.sessions.map(r=>r.planKey));
+    return sum(plans.filter(b=>b.projectId===p.id && !logged.has(planKey(b))),range);
+  }
+  function weekPreview(start,hours,draft){
+    const plans=plannedWeek(start).concat(draft),range=bounds(start,7);
+    const logs=tracked();
+    const free=hours.map((_,i)=>sum(slotsOn(addDays(start,i),hours,plans)));
+    const available=free.reduce((total,n)=>total+n,0);
+    let required=0;
+    const details=[];
+    for(const p of state.projects){
+      if(p.mode==="weekly"){
+        const logged=sum(logs.filter(r=>r.projectId===p.id),range);
+        const booked=bookedTime(p,plans,[Math.max(range[0],Date.now()),range[1]]);
+        const target=eligibleDays(p,start)?p.goal*hour:0;
+        const needed=Math.max(0,target-logged-booked);
+        const eligible=free.reduce((total,ms,i)=>total+(activeOn(p,addDays(start,i))?ms:0),0);
+        required+=needed;
+        details.push(`<p><b>${esc(p.name)}</b> · ${esc(duration(logged))} logged · ${esc(duration(booked))} booked · ${esc(duration(needed))} to place${needed>eligible?`<br><span class="late">${esc(duration(needed-eligible))} short on active days</span>`:""}</p>`);
+      }else if(p.mode==="visits"){
+        const summary=projectSummary(p,plans,logs,range,start);
+        details.push(`<p><b>${esc(p.name)}</b> · ${summary.detail}</p>`);
+      }
+    }
+    const rest=available-required;
+    const collisions=dayOverlaps(plans.filter(b=>inRange(b,range)).sort((a,b)=>a.start-b.start),range);
+    const html=`<div class="plan-numbers"><div>Free time<b>${esc(duration(available))}</b></div><div>To place<b>${esc(duration(required))}</b></div>
+      <div class="${rest<0?"late":""}">${rest<0?"Short by":"After targets"}<b>${esc(duration(Math.abs(rest)))}</b></div></div>
+      ${details.join("")}${warningHtml(collisions,true)}`;
+    return {html,free};
+  }
+  function planWeek(start){
+    const schedule=s=>JSON.stringify([s.availability,s.projects,s.blocks,s.sessions,s.running]);
+    const snapshot=schedule(state);
+    const days=Array.from({length:7},(_,i)=>addDays(start,i));
+    const activities=state.projects.filter(p=>p.shift || p.mode==="visits");
+    const shifts=activities.map((p,n)=>{
+      const existing=new Set(attendedDays(p,state));
+      for(const b of state.blocks){
+        if(!b.skipped && (workdayBlock(b,p) || b.routineProjectId===p.id))existing.add(iso(new Date(b.start)));
+      }
+      const times=p.shift?`<p class="muted">Away ${p.shift[0]}–${p.shift[3]} · Work ${p.shift[1]}–${p.shift[2]}</p>`:
+        `<div class="draft-times">${["Leave home","Work begins","Work ends","Arrive home"].map(label=>`<label>${label}<input type="time" data-shift-time></label>`).join("")}</div>`;
+      return `<section data-routine="${n}"><h4>${esc(p.name)}</h4>${times}<div class="shift-days">${days.map(day=>{
+        const booked=existing.has(day);
+        const disabled=booked || day<today() || !activeOn(p,day);
+        const label=booked?"Already scheduled or attended":day<today()?"Past":!activeOn(p,day)?"Outside project calendar":shortDay(day);
+        return `<label title="${esc(label)}"><input type="checkbox" value="${day}" aria-label="${esc(p.name+" "+shortDay(day))}" ${disabled?"disabled":""} ${booked?"checked":""}><span>${dayName(day)}<b>${parseISO(day).getDate()}</b></span></label>`;
+      }).join("")}</div></section>`;
+    }).join("");
+    const settings=days.map((day,i)=>{
+      const pair=state.availability[i] || ["09:00","18:00"];
+      const label=dayName(day,"long");
+      return `<div class="hours-row"><label><input type="checkbox" aria-label="${label} available" ${state.availability[i]?"checked":""}>${dayName(day)}</label>
+        <input type="time" aria-label="${label} start" value="${pair[0]}"><input type="time" aria-label="${label} end" value="${pair[1]}">
+        <small></small></div>`;
+    }).join("");
+    let draft,routines,hours,issue;
+    function preview(){
+      const rows=[...overlay.querySelectorAll(".hours-row")];
+      hours=rows.map(row=>{
+        const [enabled,a,b]=row.querySelectorAll("input");
+        a.disabled=b.disabled=!enabled.checked;
+        return enabled.checked?[a.value,b.value]:null;
+      });
+      issue=validHours(hours)?"":"Choose working hours with an end after the start.";
+      draft=[];routines=[];
+      for(const group of overlay.querySelectorAll("[data-routine]")){
+        const selectedDays=group.querySelectorAll("input[type=checkbox]:checked:enabled");
+        if(!selectedDays.length)continue;
+        const p=activities[Number(group.dataset.routine)];
+        const shift=p.shift||[...group.querySelectorAll("[data-shift-time]")].map(el=>el.value);
+        const project={...p,shift};
+        const bad=projectIssue(project);
+        if(bad){issue=bad;break;}
+        if(!p.shift)routines.push(project);
+        for(const box of selectedDays){
+          if(box.value<today() || !activeOn(project,box.value)){issue="Choose an available project day.";break;}
+          const blocks=shiftBlocks(project,box.value);
+          if(blocks.some(b=>b.end<=b.start)){issue="Check workday times on this date.";break;}
+          draft.push(...blocks);
+        }
+      }
+      const result=issue?null:weekPreview(start,hours,draft);
+      rows.forEach((row,i)=>row.querySelector("small").textContent=result?duration(result.free[i]):"");
+      overlay.querySelector(".week-preview").innerHTML=result?result.html:`<p class="late">${esc(issue)}</p>`;
+    }
+    openModal({title:"Plan my week",wide:true,message:esc(shortDay(start)+" – "+shortDay(days[6])),
+      extraBody:`<div class="plan-draft">${shifts?'<p class="muted">Select workdays to preview the week with both commutes.</p>':""}${shifts}
+        <details class="work-windows" ${activities.length?"":"open"}><summary>Working hours</summary>
+        <p class="muted">These hours apply every week and guide task suggestions. The last column shows free time from now.</p>${settings}</details>
+        <div class="week-preview" aria-live="polite"></div></div>`,
+      afterOpen:()=>{
+        const panel=overlay.querySelector(".plan-draft");
+        panel.addEventListener("input",preview);panel.addEventListener("change",preview);
+        preview();overlay.querySelector(".scrim").scrollTop=0;
+      },confirmLabel:"Save week",validate:()=>{preview();return issue;},
+      onConfirm:()=>change(s=>{
+        if(schedule(s)!==snapshot)return "Your schedule changed. Reopen the week to review it.";
+        for(const p of routines)s.projects.find(x=>x.id===p.id).shift=p.shift;
+        s.availability=hours;
+        s.blocks.push(...draft);
+      },draft.length?"Week and workdays saved":"Working hours saved")});
+  }
+
   function projectSummary(p,plans,logs,range,start){
     const entries=logs.filter(r=>r.projectId===p.id);
     const actual=sum(entries,range),planned=sum(plans.filter(r=>r.projectId===p.id),range);
@@ -681,13 +892,13 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
     if(p.mode==="budget"){
       const used=p.carry+sum(entries)/hour;
       const days=p.goal-used/8;
-      return {metric:`${decimal(Math.abs(days))} days ${days<0?"over budget":"left"}`,detail:`${decimal(used)}h used of ${decimal(p.goal*8)}h · 8h per day`,progress:used/(p.goal*8)};
+      return {metric:`${decimal(Math.abs(days))} days ${days<0?"over budget":"left"}`,detail:`${decimal(used)}h used of ${decimal(p.goal*8)}h · 8h per day`,progress:used/(p.goal*8),forecast:contractForecast(p,used)};
     }
     if(p.mode==="weekly"){
       const goal=eligibleDays(p,start)?p.goal:0;
       const diff=goal-actual/hour;
       const future=[Math.max(Date.now(),range[0]),range[1]];
-      const upcoming=sum(plans.filter(b=>b.projectId===p.id),future);
+      const upcoming=bookedTime(p,plans,future);
       const toPlan=range[1]>Date.now()?` · ${hours(Math.max(0,diff*hour-upcoming))} still to schedule`:"";
       return {metric:`${hours(Math.abs(diff)*hour)} ${diff<0?"above target":"left this week"}`,detail:`${hours(actual)} of ${decimal(goal)}h logged · ${hours(planned)} planned${toPlan}`,progress:goal?actual/(goal*hour):0};
     }
@@ -701,7 +912,7 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
       }
       const projected=bank.opening+visits.size-weekTarget;
       const need=weekTarget ? Math.max(0,weekTarget-bank.opening-bank.thisWeek) : 0;
-      return {metric:`${decimal(need)} workday${need===1?"":"s"} to cover`,detail:`${decimal(bank.opening)} days carried into this week · ${bank.thisWeek} attended · ${weekTarget} due this week · projected carry ${decimal(projected)} days with planned visits`};
+      return {metric:`${decimal(need)} workday${need===1?"":"s"} to cover`,detail:`${decimal(bank.opening)} day${Math.abs(bank.opening)===1?"":"s"} carried into this week · ${bank.thisWeek} attended · ${weekTarget} due this week · projected carry ${decimal(projected)} day${Math.abs(projected)===1?"":"s"} with planned visits`};
     }
     return {metric:hours(actual)+" this week",detail:details};
   }
@@ -715,9 +926,9 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
       return `<article class="panel project-card" id="project-card-${esc(p.id)}"><div class="sectionhead"><div><p class="eyebrow">${esc(projectModes[p.mode])}</p><h2>${esc(p.name)}</h2></div>${action("project-edit","Edit","textbtn","",p.id)}</div>
       <div class="metric">${ended?"Ended "+esc(formatDate(p.until,{month:"short",day:"numeric"})):s.metric}</div>
       ${s.progress===undefined?"":`<progress aria-label="Project progress" max="1" value="${clamp(s.progress,0,1)}"></progress>`}
-      <p class="muted">${s.detail}</p>${visits.length?`<p class="muted">Attended · ${visits.map(d=>esc(formatDate(d,{weekday:"short",month:"short",day:"numeric"}))).join(" · ")}</p>`:""}${p.note?`<p class="muted project-note">${esc(p.note)}</p>`:""}
+      <p class="muted">${s.detail}</p>${s.forecast||""}${visits.length?`<p class="muted">Attended · ${visits.map(d=>esc(formatDate(d,{weekday:"short",month:"short",day:"numeric"}))).join(" · ")}</p>`:""}${p.note?`<p class="muted project-note">${esc(p.note)}</p>`:""}
       ${p.meeting?`<p class="muted">Weekly meeting · ${["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][p.meeting.day]} ${esc(p.meeting.at)} · ${p.meeting.minutes} min</p>`:""}
-      <div class="pay-line">${earned.size?`<span>Earned this week · <b>${moneyList(earned)}</b></span>`:""}${action("project-pay",p.payRates?.length?"Pay settings":"Set pay","textbtn","",p.id)}</div>
+      <div class="pay-line">${earned.size?`<span>Earned this week · <b>${moneyList(earned)}</b></span>`:""}${action("project-pay",p.payRates?.length?"Pay settings":"Set pay","btn","",p.id)}</div>
       <div class="actions">${state.running?"":action("project-start","Start timer","btn","play",p.id)}${action("project-log","Log time","btn","",p.id)}
       ${p.shift?action("project-shift","Plan workday","btn","",p.id):action("project-plan","Plan block","btn","",p.id)}
       ${action("notebook-open","Tasks & notes","btn","notebook",p.id)}
@@ -772,21 +983,26 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
         s.projects[i]=draft(v);
       },()=>savedNotice("Routine saved",warning))});
   }
+  function shiftBlocks(p,day){
+    const [depart,begin,end,home]=p.shift;
+    const parts=[["Outbound commute",depart,begin],["On site",begin,end],["Return commute",end,home]];
+    return parts.map(([name,a,b],i)=>({
+      id:uid(),title:p.name+" · "+name,routineProjectId:p.id,visit:i===1,
+      projectId:i===1?p.id:"",category:i===1?p.category:"Personal",
+      start:Date.parse(day+"T"+a),end:Date.parse(day+"T"+b)
+    }));
+  }
   function bookShift(p){
     const [depart,begin,end,home]=p.shift;
-    function rows(day){
-      const parts=[["Outbound commute",depart,begin],["On site",begin,end],["Return commute",end,home]];
-      return parts.map(([name,a,b],i)=>({id:uid(),title:p.name+" · "+name,routineProjectId:p.id,visit:i===1,projectId:i===1?p.id:"",category:i===1?p.category:"Personal",start:Date.parse(day+"T"+a),end:Date.parse(day+"T"+b)}));
-    }
     function issue(day){
       if(!validDate(day)||!activeOn(p,day))return "Choose a project workday outside its breaks.";
     }
     let warning;
-    openModal({afterOpen:previewWarnings(v=>issue(v.day)?[]:batchWarnings(rows(v.day),"blocks",state)),title:"Plan a workday",message:`${esc(p.name)} · Work ${begin}–${end}, away from home ${depart}–${home}.`,
+    openModal({afterOpen:previewWarnings(v=>issue(v.day)?[]:batchWarnings(shiftBlocks(p,v.day),"blocks",state)),title:"Plan a workday",message:`${esc(p.name)} · Work ${begin}–${end}, away from home ${depart}–${home}.`,
       fields:[{key:"day",label:"Workday",type:"date",value:selected}],validate:v=>issue(v.day),
       onConfirm:v=>change(s=>{
         const bad=issue(v.day);if(bad)return bad;
-        const batch=rows(v.day);
+        const batch=shiftBlocks(p,v.day);
         warning=batchWarnings(batch,"blocks",s)[0];
         s.blocks.push(...batch);view="planner";selected=v.day;
       },()=>savedNotice("Workday and commute scheduled",warning))});
@@ -890,6 +1106,7 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
         throw new Error("Invalid notebook entry.");
       }
       if(item.kind==="task"){
+        if(item.estimate!==undefined && !validEstimate(item.estimate))throw new Error("Invalid task estimate.");
         if(!item.title.trim() || typeof item.done!=="boolean" || !(item.due==="" || validDate(item.due)))throw new Error("Invalid task.");
       }else if(item.kind!=="note" || !item.body.trim()){
         throw new Error("Invalid note.");
@@ -898,6 +1115,85 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
     }
     return items;
   }
+  function validEstimate(minutes){
+    return Number.isInteger(minutes) && minutes>0 && minutes<=1440;
+  }
+  function linkedPlan(task,s){
+    return s.blocks.find(b=>b.taskId===task.id && !b.skipped && !sessionFor(s,b));
+  }
+  function slotLabel(slot){
+    return shortDay(iso(new Date(slot.start)))+" · "+timeOf(slot.start)+"–"+timeOf(slot.end);
+  }
+  function taskSlots(task,from,minutes){
+    const project=projectById(task.projectId);
+    const limit=addDays(from,task.due?365:27);
+    const until=[limit,task.due,project?.until].filter(Boolean).sort()[0];
+    const length=minutes*60000,options=[];
+    if(!state.availability.some(Boolean))return options;
+    const first=project?.from && project.from>from?project.from:from;
+    for(let day=first;day<=until && options.length<12;day=addDays(day,1)){
+      if(project && !activeOn(project,day))continue;
+      const hours=dayWindow(day,state.availability);
+      if(!hours || hours[1]-hours[0]<length)continue;
+      const windows=slotsOn(day,state.availability,bookedOn(day));
+      for(const gap of windows){
+        const start=Math.ceil(gap.start/60000)*60000;
+        if(start+length>gap.end)continue;
+        options.push({start,end:start+length});
+        if(gap.end-start>=length*2 && options.length<12){
+          const end=Math.floor(gap.end/60000)*60000;
+          options.push({start:end-length,end});
+        }
+        if(options.length>=12)break;
+      }
+    }
+    return options;
+  }
+  function findTaskTime(id){
+    const task=state.notebook.find(t=>t.kind==="task" && t.id===id);
+    if(!task || task.done)return;
+    const due=task.due?"Due "+shortDay(task.due):"Next four weeks";
+    let chosen,minutes;
+    function refresh(){
+      const from=document.getElementById("mf_first").value;
+      minutes=Number(document.getElementById("mf_minutes").value);
+      const valid=validDate(from) && from>=today() && validEstimate(minutes);
+      const options=valid?taskSlots(task,from,minutes):[];
+      chosen=options[0];
+      const output=overlay.querySelector(".slot-options");
+      const save=overlay.querySelector("[data-mok]");
+      save.disabled=!chosen;
+      let empty="No opening by the due date. Try a shorter block or different working hours.";
+      if(!valid)empty="Choose a date from today and enter a duration in whole minutes.";
+      else if(task.due && from>task.due)empty="The search starts after the due date. Edit the task or choose an earlier day.";
+      else if(!task.due)empty="No opening in these four weeks. Try a different start date or shorter duration.";
+      else if(task.due>addDays(from,365))empty="No opening in the next year. Choose a later search date.";
+      output.innerHTML=options.length?options.map((slot,i)=>`<label><input type="radio" name="task-slot" value="${i}" ${i===0?"checked":""}>${esc(slotLabel(slot))}</label>`).join(""):`<p class="muted">${empty}</p>`;
+      output.onchange=e=>{chosen=options[Number(e.target.value)];};
+    }
+    openModal({title:"Find time",message:esc(task.title+" · "+(projectName(task.projectId)||"General inbox")+" · "+due),
+      fields:[{key:"first",label:"Search from",type:"date",min:today(),value:today()},
+        {key:"minutes",label:"Minutes",type:"number",min:1,step:1,value:task.estimate??30}],
+      extraBody:'<div class="slot-options" aria-live="polite"></div><p class="hint">Adjust working hours in Week → Plan my week.</p>',
+      afterOpen:()=>{
+        const controls=overlay.querySelector(".fields");
+        controls.addEventListener("input",refresh);
+        controls.addEventListener("change",refresh);
+        refresh();
+      },confirmLabel:"Schedule block",validate:()=>chosen?"":"Choose an available time.",
+      onConfirm:()=>change(s=>{
+        const current=s.notebook.find(t=>t.id===id);
+        if(JSON.stringify(task)!==JSON.stringify(current) || linkedPlan(task,s))return "The task changed. Check its schedule again.";
+        const day=iso(new Date(chosen.start)),project=s.projects.find(p=>p.id===task.projectId);
+        const free=slotsOn(day,s.availability,bookedOn(day,null,s));
+        if((project && !activeOn(project,day)) || (task.due && day>task.due) ||
+           !free.some(gap=>chosen.start>=gap.start && chosen.end<=gap.end))return "That opening changed. Find time again.";
+        s.blocks.push({...chosen,id:uid(),taskId:id,title:task.title,category:project?.category||"Work",projectId:task.projectId});
+        current.estimate=minutes;
+        selected=day;view="planner";
+      },"Task scheduled")});
+  }
+
   function notebookTitle(item){
     return item.title || item.body.trimStart().split("\n",1)[0];
   }
@@ -909,10 +1205,13 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
     const due=t.due?formatDate(t.due,{month:"short",day:"numeric",year:"numeric"}):"";
     const late=t.due && t.due<today() && !t.done;
     const label=t.done?"Reopen":"Complete";
+    const linked=linkedPlan(t,state);
+    const timing=linked?slotLabel(linked):t.estimate?duration(t.estimate*60000):"";
     return `<div class="task-line${t.done?" finished":""}">
       <button class="task-check" data-act="task-toggle" data-id="${esc(t.id)}" data-done="${t.done}" aria-label="${label} ${esc(t.title)}" aria-pressed="${t.done}"><span aria-hidden="true">${t.done?"✓":""}</span></button>
       <button class="paper-entry" data-act="notebook-edit" data-id="${esc(t.id)}"><strong>${esc(t.title)}</strong>
-      <small>${esc(projectName(t.projectId)||"General inbox")}${due?` · <span class="${late?"late":""}">${late?"Overdue":"Due"} ${esc(due)}</span>`:""}</small></button>
+      <small>${esc(projectName(t.projectId)||"General inbox")}${due?` · <span class="${late?"late":""}">${late?"Overdue":"Due"} ${esc(due)}</span>`:""}${timing?" · "+esc(timing):""}</small></button>
+      ${!t.done?(linked?action("task-plan","View block","btn find-time","",linked.id):action("task-time","Find time","btn find-time","",t.id)):""}
       ${!t.done && !state.running?`<button class="task-start iconbtn" data-act="task-timer" data-id="${esc(t.id)}" aria-label="Start timer for ${esc(t.title)}" title="Start timer">${icon("play")}</button>`:""}</div>`;
   }
   function noteRow(n){
@@ -952,12 +1251,14 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
       {key:"body",label:isTask?"Details (optional)":"Note",type:"textarea",rows:isTask?3:7,value:original?.body||"",span:true},
       projectField(scope,"General inbox")
     ];
-    if(isTask)fields.push({key:"due",label:"Due date (optional)",type:"date",value:original?.due||"",span:true});
+    if(isTask)fields.push({key:"due",label:"Due date (optional)",type:"date",value:original?.due||""},
+      {key:"estimate",label:"Estimate (minutes)",type:"number",min:1,step:1,value:original?.estimate??30});
     openModal({title:(original?"Edit ":"Add ")+kind,wide:true,fields,confirmLabel:"Save "+kind,
       validate:v=>{
         if(isTask && !v.title.trim())return "Give the task a name.";
         if(!isTask && !v.body.trim())return "Write something in the note.";
         if(isTask && v.due && !validDate(v.due))return "Choose a valid due date.";
+        if(isTask && !validEstimate(v.estimate))return "Enter 1 to 1,440 whole minutes.";
       },
       extraBody:original?action("notebook-delete","Delete "+kind,"textbtn","",original.id):"",
       onConfirm:v=>{
@@ -967,10 +1268,10 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
           const current=s.notebook[index];
           // Preserve both drafts if another tab edits the same text while
           // this dialog is open. A checkbox change alone can be merged.
-          const copy=original && (!current || ["title","body","projectId","due"].some(k=>original[k]!==current[k]));
+          const copy=original && (!current || ["title","body","projectId","due","estimate"].some(k=>original[k]!==current[k]));
           const projectId=s.projects.some(p=>p.id===v.projectId)?v.projectId:"";
           const item={id:current && !copy?current.id:uid(),kind,projectId,title:v.title.trim(),body:v.body,updatedAt:Date.now()};
-          if(isTask){item.done=copy?false:current?.done||false;item.due=v.due;}
+          if(isTask){item.done=copy?false:current?.done||false;item.due=v.due;item.estimate=v.estimate;}
           if(current && !copy)s.notebook[index]=item;
           else s.notebook.push(item);
           if(copy)message="The original changed in another tab. Your edit was saved as a separate "+kind+".";
@@ -985,6 +1286,7 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
       const current=s.notebook.find(i=>i.id===id);
       if(!current || JSON.stringify(current)!==JSON.stringify(item))return "This item changed. Reopen it before deleting.";
       s.notebook=s.notebook.filter(i=>i.id!==id);
+      for(const row of s.blocks)if(row.taskId===id)delete row.taskId;
     },"Deleted"));
   }
   function notebookActions(){
@@ -1001,7 +1303,9 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
       },button.dataset.done==="true"?"Task reopened":"Task completed"),
       "task-timer":id=>{
         const task=state.notebook.find(i=>i.id===id && i.kind==="task");
-        if(task)begin(task.title,projectById(task.projectId)?.category||"Work",task.projectId);
+        if(!task)return;
+        const linked=linkedPlan(task,state);
+        begin(task.title,projectById(task.projectId)?.category||"Work",task.projectId,linked);
       }
     };
   }
@@ -1019,7 +1323,11 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
     }
     const links=[...data.sessions,data.running].filter(r=>r && r.planKey!==undefined).map(r=>r.planKey);
     if(links.some(key=>typeof key!=="string" || !key) || new Set(links).size!==links.length)throw new Error("Invalid links between blocks and logged time.");
-    const book={version:1,projects,categories,notebook:readNotebook(data.notebook===undefined?[]:data.notebook,projects),blocks:data.blocks,sessions:data.sessions,running:data.running};
+    const availability=data.availability??defaultHours();
+    if(!validHours(availability))throw new Error("Invalid working hours.");
+    if(data.blocks.some(r=>(r.skipped!==undefined && typeof r.skipped!=="boolean") ||
+      (r.taskId!==undefined && typeof r.taskId!=="string")))throw new Error("Invalid schedule block.");
+    const book={version:1,projects,categories,availability,notebook:readNotebook(data.notebook===undefined?[]:data.notebook,projects),blocks:data.blocks,sessions:data.sessions,running:data.running};
     linkMatchingSessions(book);
     return book;
   }
@@ -1029,7 +1337,7 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
   const APP={
     storeKey:"tempo.v1",
     tabs:[{id:"planner",label:"Planner",ico:icon("planner")},{id:"log",label:"Time log",ico:icon("log")},{id:"week",label:"Week",ico:icon("week")},{id:"projects",label:"Projects",ico:icon("data")},{id:"notebook",label:"Notebook",ico:icon("notebook")}],
-    blank:()=>({version:1,categories:[...defaultCategories],projects:[],notebook:[],blocks:[],sessions:[],running:null}),hydrate:validateBook,
+    blank:()=>({version:1,availability:defaultHours(),categories:[...defaultCategories],projects:[],notebook:[],blocks:[],sessions:[],running:null}),hydrate:validateBook,
     renderView:screen,
     afterRender(){
       tick();
@@ -1077,7 +1385,8 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
       <input id="date-picker" type="date" aria-label="Choose a date" value="${selected}"></label></div>`;
     if(tab==="projects")return header+projectsView();
     const range=tab==="week" ? bounds(week,7) : bounds(selected);
-    return header+(tab==="week" ? "" : timerHero())+`<div class="columns">${tab==="week" ? weekly(week) : agenda(tab)}${balance(range,tab==="week")}</div>`+(tab==="week"?weeklyEarnings(week):tab==="planner"?plannerTasks():"");
+    if(tab==="week")return header+weekView(week,range);
+    return header+timerHero()+`<div class="columns">${agenda(tab)}${balance(range,false)}</div>`+(tab==="planner"?plannerTasks():"");
   }
   function timerHero(){
     const run=state.running;
@@ -1177,6 +1486,110 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
       ${shared?'<p class="muted">Overlapping time counts once in each total.</p>':""}
       ${state.categories.map(cat=>`<div class="data-row"><span class="category">${dot(cat)}${esc(cat)} hours</span><b>${esc(duration(sum(logs.filter(i=>i.category===cat),range)))}</b></div>`).join("")}</section>`;
   }
+  function reviewItems(start,s=state){
+    const [from,to]=bounds(start,7);
+    // Assign overnight blocks to the week in which they finish.
+    return plannedWeek(start,s,true).filter(b=>b.end>from && b.end<=to && b.end<=Date.now() &&
+      !sessionFor(s,b) && s.running?.planKey!==planKey(b)).sort((a,b)=>a.start-b.start);
+  }
+  function weekView(start,range){
+    const review=reviewItems(start),pending=review.filter(b=>!b.skipped),skipped=review.filter(b=>b.skipped);
+    const plans=plannedWeek(start);
+    const results=state.projects.map(p=>{
+      const actual=sum(state.sessions.filter(r=>r.projectId===p.id),range);
+      const planned=sum(plans.filter(b=>b.projectId===p.id),range);
+      let metric="";
+      if(p.mode==="visits"){
+        const count=dayBank(p,start,attendedDays(p,state)).thisWeek;
+        metric=count+" of "+Math.min(p.goal,eligibleDays(p,start))+" days attended";
+      }else if(p.mode==="weekly"){
+        metric=duration(actual)+" of "+duration(eligibleDays(p,start)?p.goal*hour:0)+" logged";
+      }else if(!actual && !planned)return "";
+      else metric=duration(actual)+" logged";
+      return `<div class="review-total"><strong>${esc(p.name)}</strong><span>${esc(metric)} · ${esc(duration(planned))} planned</span></div>`;
+    }).join("");
+    function row(b){
+      const key=planKey(b);
+      const date=shortDay(iso(new Date(b.start)));
+      return `<article class="review-row"><div><strong>${esc(b.title)}</strong>
+        <p class="muted">${esc(date)} · ${timeOf(b.start)}–${timeOf(b.end)} · ${esc(duration(b.end-b.start))}</p></div>
+        <div class="actions">${b.skipped?action("review-restore","Restore","btn","",key):
+        action("review-log","Log actual time","btn","",key)+action("review-move","Move","btn","",key)+action("review-skip","Skip","textbtn","",key)}</div></article>`;
+    }
+    return `<div class="actions week-actions">${action("plan-week","Plan my week","btn primary","planner")}
+      ${action("review-week","Friday review · "+pending.length,"btn")}</div>
+      <div class="columns">${weekly(start)}${balance(range,true)}</div>
+      <section class="panel review" id="review"><div class="between"><h2>Friday review</h2><span class="muted">${pending.length} to review</span></div>
+        <div class="review-totals">${results}</div>
+        ${pending.map(row).join("")||'<p class="muted">All finished blocks are accounted for.</p>'}
+        ${skipped.length?`<details><summary>Skipped (${skipped.length})</summary>${skipped.map(row).join("")}</details>`:""}
+      </section>${weeklyEarnings(start)}`;
+  }
+  function skipBlock(key,skip){
+    const start=weekStart(selected);
+    const expected=reviewItems(start).find(b=>planKey(b)===key);
+    if(!expected)return;
+    change(s=>{
+      const block=reviewItems(start,s).find(b=>planKey(b)===key);
+      if(!block || JSON.stringify(block)!==JSON.stringify(expected))return "This entry changed. Check the review again.";
+      if(block.meeting){
+        const project=s.projects.find(p=>p.id===block.projectId),day=iso(new Date(block.start));
+        const dates=new Set(project.skippedMeetings);
+        if(skip)dates.add(day);else dates.delete(day);
+        project.skippedMeetings=[...dates];
+      }else{
+        if(!skip && block.taskId && s.blocks.some(b=>b.taskId===block.taskId && !b.skipped && !sessionFor(s,b)))return "This task already has another block.";
+        block.skipped=skip;
+      }
+    },skip?"Skipped · Restore it in Friday review":"Block restored");
+  }
+  function moveBlock(key){
+    const block=reviewItems(weekStart(selected)).find(b=>planKey(b)===key && !b.skipped);
+    if(!block)return;
+    const length=block.end-block.start;
+    const project=projectById(block.projectId||block.routineProjectId);
+    const task=block.taskId && state.notebook.find(t=>t.id===block.taskId);
+    const monday=addDays(weekStart(today()),7);
+    const first=task?.due && task.due<monday?today():monday;
+    const suggested=taskSlots({projectId:project?.id,due:task?.due},first,length/60000)[0];
+    const start=suggested?.start??Date.parse(first+"T"+dateField(block.start).slice(11));
+    const exact={start,end:start+length};
+    function stamp(k,value){return value===dateField(exact[k])?exact[k]:Date.parse(value);}
+    const movedId=block.meeting?uid():block.id;
+    function moved(v){
+      const result={...block,start:stamp("start",v.start),end:stamp("end",v.end)};
+      if(block.meeting){
+        delete result.meeting;
+        result.visit=false;
+        result.id=movedId;
+      }
+      return result;
+    }
+    let warning;
+    openModal({title:"Move block",message:esc(block.title+(block.meeting?" · Only this occurrence":"")+(task?.due?" · Due "+shortDay(task.due):"")),
+      fields:[{key:"start",label:"Starts",type:"datetime-local",value:dateField(start),span:true},
+        {key:"end",label:"Ends",type:"datetime-local",value:dateField(exact.end),span:true}],
+      afterOpen:()=>{
+        attachBlockPicker(exact,stamp,block.id);
+        previewWarnings(v=>batchWarnings([moved(v)],"blocks",state))();
+      },confirmLabel:"Move block",validate:v=>{
+        const row=moved(v);
+        if(!(row.start>=Date.now() && row.end>row.start) || dateField(row.start)!==v.start || dateField(row.end)!==v.end)return "Choose valid future times.";
+        if(project && !activeOn(project,v.start.slice(0,10)))return "Choose an active project day.";
+      },onConfirm:v=>change(s=>{
+        const issue=planLogIssue(s,block);
+        if(issue)return issue;
+        const row=moved(v);
+        const current=project && s.projects.find(p=>p.id===project.id);
+        if(row.start<Date.now() || (project && (!current || !activeOn(current,v.start.slice(0,10)))))return "The schedule changed. Choose another date.";
+        warning=batchWarnings([row],"blocks",s)[0];
+        if(block.meeting){
+          current.movedMeetings=[...(current.movedMeetings||[]),iso(new Date(block.start))];
+          s.blocks.push(row);
+        }else s.blocks[s.blocks.findIndex(b=>b.id===block.id)]=row;
+      },()=>savedNotice("Moved to "+shortDay(v.start.slice(0,10)),warning))});
+  }
+
   function weekly(start){
     const logs=tracked();
     const plans=plannedWeek(start);
@@ -1264,22 +1677,24 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
     date.setDate(date.getDate()+days);
     return date.getTime();
   }
-  function bookedOn(day,itemId){
+  function bookedOn(day,itemId,s=state){
     const range=bounds(day);
     const meetings=[];
-    for(const p of state.projects){
+    for(const p of s.projects){
       for(const date of [addDays(day,-1),day]){
         const m=weeklyMeeting(p,date);
         if(m && portion(m,range))meetings.push(m);
       }
     }
-    return state.blocks.filter(r=>r.id!==itemId && portion(r,range)>0).concat(meetings);
+    return s.blocks.filter(r=>!r.skipped && r.id!==itemId && portion(r,range)>0).concat(meetings);
   }
-  function openingsOn(day,itemId){
-    const [start,end]=bounds(day);
+  function openingsOn(day,itemId,s=state){
+    return freeIntervals(bookedOn(day,itemId,s),bounds(day));
+  }
+  function freeIntervals(plans,[start,end]){
     const gaps=[];
     let cursor=start;
-    for(const b of bookedOn(day,itemId).sort((a,b)=>a.start-b.start)){
+    for(const b of plans.filter(r=>r.end>start && r.start<end).sort((a,b)=>a.start-b.start)){
       if(b.start>cursor)gaps.push({start:cursor,end:b.start});
       cursor=Math.max(cursor,b.end);
     }
@@ -1432,9 +1847,10 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
     draw();
   }
 
-  function editInterval(key,item=null,category="Work",title="",projectId="",preset=null){
+  function editInterval(key,item=null,category="Work",title="",projectId="",preset=null,review=false){
     const plan=key==="blocks",kind=plan?"block":"session";
     const slot=item||preset||defaultSlot(key,category);
+    const task=item?.taskId && state.notebook.find(t=>t.kind==="task" && t.id===item.taskId);
     const fields=basicFields(item?.title||title,item?.category||category,item?.projectId||projectId);
     const times=["start","end"].map(k=>({key:k,label:k==="start"?"Starts":"Ends",type:"datetime-local",span:true,value:dateField(slot[k])}));
     fields.splice(plan?1:fields.length,0,...times);
@@ -1452,10 +1868,10 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
       value:item?.visit===false?"hours":"attend",options:[{value:"attend",label:"Count hours and attendance"},{value:"hours",label:"Count hours only"}],span:true});
     function record(v){
       // Preserve seconds on clocked sessions when only their label changes.
-      const link=preset?.meeting?planLink(preset,v.projectId,state.projects):item?.planKey?{planKey:item.planKey,visit:!!item.visit && item.projectId===v.projectId}:{};
+      const link=preset?planLink(preset,v.projectId,state.projects):item?.planKey?{planKey:item.planKey,visit:!!item.visit && item.projectId===v.projectId}:{};
       const credit=plan && v.workday==="hours" && usesAttendance(projectById(v.projectId),v.start.slice(0,10))?{visit:false}:
         item?.projectId && item.projectId===v.projectId && (item.visit || (plan && item.routineProjectId===item.projectId))?{visit:true}:{};
-      return {...link,...credit,...(item?.routineProjectId?{routineProjectId:item.routineProjectId}:{}),id:item?.id||uid(),category:chosenCategory(v),projectId:v.projectId||"",title:v.title.trim(),start:stamp("start",v.start),end:stamp("end",v.end)};
+      return {...link,...credit,...(item?.taskId?{taskId:item.taskId}:{}),...(item?.routineProjectId?{routineProjectId:item.routineProjectId}:{}),id:item?.id||uid(),category:chosenCategory(v),projectId:v.projectId||"",title:v.title.trim(),start:stamp("start",v.start),end:stamp("end",v.end)};
     }
     function intervalIssue(row){
       if(!row.title)return "Give this activity a name.";
@@ -1489,13 +1905,13 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
       }
       previewWarnings(v=>batchWarnings(batchFor(v),key,state))();
     },title:item?`Edit ${kind}`:plan?"Add schedule block":"Log time",fields,confirmLabel:plan?"Save block":"Save session",
-      extraBody:item?`<div class="actions" style="margin-top:12px">${plan&&!state.running&&!sessionFor(state,item)?action("track-block","Start timer","textbtn","play",item.id):""}${action("delete-"+kind,"Delete "+kind,"textbtn","",item.id)}</div>`:"",
+      extraBody:item?`<div class="actions" style="margin-top:12px;flex-wrap:wrap">${task?action("notebook-edit","Open task","textbtn","notebook",task.id):""}${plan&&!state.running&&!sessionFor(state,item)?action("track-block","Start timer","textbtn","play",item.id):""}${action("delete-"+kind,"Delete "+kind,"textbtn","",item.id)}</div>`:"",
       validate:v=>batchIssue(batchFor(v)),
       onConfirm:v=>{
         const row=record(v),batch=occurrences(row,v.repeat);
         change(s=>{
           if(!unchanged(s))return "This entry changed in another tab. Reopen it to edit.";
-          if(preset?.meeting){const issue=planLogIssue(s,preset);if(issue)return issue;}
+          if(preset){const issue=planLogIssue(s,preset);if(issue)return issue;}
           const problem=batchIssue(batch);
           if(problem)return problem;
           const category=keepCategory(s,row.category);
@@ -1503,7 +1919,7 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
           warning=batchWarnings(batch,key,s)[0];
           if(item)s[key][s[key].findIndex(r=>r.id===item.id)]=row;
           else s[key].push(...batch);
-          selected=iso(new Date(row.start));view=plan?"planner":"log";
+          if(!review){selected=iso(new Date(row.start));view=plan?"planner":"log";}
         },()=>savedNotice(plan?"Schedule block saved":"Session saved",warning));
       }});
   }
@@ -1524,6 +1940,14 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
   }
   APP.actions={
     ...projectActions(),
+    "plan-week":()=>planWeek(weekStart(selected)),
+    "review-week":()=>document.getElementById("review").scrollIntoView({block:"start"}),
+    "review-log":key=>logBlock(key,true),
+    "review-skip":key=>skipBlock(key,true),
+    "review-restore":key=>skipBlock(key,false),
+    "review-move":moveBlock,
+    "task-time":findTaskTime,
+    "task-plan":id=>{const block=state.blocks.find(b=>b.id===id);if(block)editInterval("blocks",block);},
     ...notebookActions(),
     "category-new":addCategory,
     home:()=>jump(today(),"planner"),prev:()=>jump(addDays(selected,-7)),next:()=>jump(addDays(selected,7)),
@@ -1532,7 +1956,7 @@ input,select,textarea{min-width:0;width:100%;padding:10px;border:1px solid var(-
     template:cat=>editInterval("blocks",null,cat,{Work:"Focus time",Break:"Lunch break",Personal:"Personal time"}[cat]),
     "edit-block":id=>editInterval("blocks",state.blocks.find(r=>r.id===id)),
     "edit-session":id=>editInterval("sessions",state.sessions.find(r=>r.id===id)),
-    "log-block":logBlock,
+    "log-block":key=>logBlock(key),
     "track-block":id=>{const r=state.blocks.find(b=>b.id===id);if(r)begin(r.title,r.category,r.projectId,r);},
     "delete-block":id=>remove("blocks",id),"delete-session":id=>remove("sessions",id),
     start:()=>begin(),stop:finish,
