@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fieldwork &amp; Project Atlas | Mohannad Jawhar</title>
+<link rel="stylesheet" href="./styles.css">
+<script src="./portfolio.js" defer></script>
+
+<link rel="stylesheet" href="./assets/leaflet/leaflet.css"><script src="./assets/leaflet/leaflet.js" defer></script><script src="./atlas-data.js" defer></script><script src="./atlas.js" defer></script>
+</head><body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="masthead"><div class="shell header-inner">
+<a class="brand" href="./index.html"><span class="monogram" aria-hidden="true">MJ</span><span>Mohannad Jawhar<small>Archaeologist &amp; Geospatial Researcher</small></span></a>
+<nav aria-label="Main navigation"><a href="./index.html">Home</a><a href="./projects.html">Projects</a><a href="./atlas.html" aria-current="page">Project atlas</a><a href="./fieldwork.html">Fieldwork</a><a href="./lab.html">Technical lab</a><a href="./about.html">About & contact</a></nav></div></header>
+<main id="main">
+<section class="shell atlas-screen">
+<header class="atlas-intro"><p class="eyebrow">Fieldwork atlas</p><h1>Sites &amp;<br>Research Areas</h1>
+<p>Archaeological fieldwork, surveys, and training across Lebanon and Cyprus. Select a site to see what I did there and who I worked with.</p>
+<div class="atlas-filters" aria-label="Filter fieldwork" role="group" hidden><button type="button" data-atlas-filter="all" aria-pressed="true">All fieldwork</button><button type="button" data-atlas-filter="Excavation &amp; recording" aria-pressed="false"><span class="pin-key earth" aria-hidden="true"></span>Excavation &amp; recording</button><button type="button" data-atlas-filter="Maritime survey" aria-pressed="false"><span class="pin-key water" aria-hidden="true"></span>Maritime survey</button><button type="button" data-atlas-filter="Digital heritage" aria-pressed="false"><span class="pin-key heritage" aria-hidden="true"></span>Digital heritage</button><button type="button" data-atlas-filter="Field training" aria-pressed="false"><span class="pin-key training" aria-hidden="true"></span>Field training</button><button type="button" data-atlas-filter="Material study" aria-pressed="false"><span class="pin-key material" aria-hidden="true"></span>Material study</button></div>
+<a class="text-link" href="./fieldwork.html">Fieldwork &amp; research →</a></header>
+<figure class="map"><div id="field-map" aria-label="Interactive fieldwork map"></div>
+<noscript><img src="./assets/lebanon-relief.jpg" alt="Terrain basemap of Lebanon"></noscript>
+<figcaption>Markers show approximate locations. Al-Koura is listed as a regional study.</figcaption></figure>
+<div class="atlas-directory"><div class="atlas-directory-title"><h2>Fieldwork locations</h2><p id="atlas-status" role="status">13 entries</p></div>
+<ul class="site-list"><li data-site="hammam" data-atlas-category="Digital heritage">
+<details><summary><span class="pin-key heritage" aria-hidden="true"></span><span><strong>Hammam al-Jadid</strong><span class="atlas-byline">Tripoli · Factum Foundation</span></span></summary>
+<div class="site-copy"><p class="eyebrow">Digital heritage · 2026</p><p>Photogrammetric documentation of the historic entrance façade during heritage documentation training.</p><a href="./projects/hammam.html">Case study →</a></div>
+</details></li><li data-site="qalamoun" data-atlas-category="Maritime survey">
+<details><summary><span class="pin-key water" aria-hidden="true"></span><span><strong>Qalamoun Maritime Project</strong><span class="atlas-byline">Qalamoun coast · Honor Frost Foundation</span></span></summary>
+<div class="site-copy"><p class="eyebrow">Maritime survey · June–August 2026</p><p>Maritime fieldwork and GIS support.</p><a href="./projects/qalamoun.html">Case study →</a></div>
+</details></li><li data-site="jounieh" data-atlas-category="Maritime survey">
+<details><summary><span class="pin-key water" aria-hidden="true"></span><span><strong>Jounieh Bay shipwreck survey</strong><span class="atlas-byline">Jounieh Bay · American University of Beirut and Honor Frost Foundation</span></span></summary>
+<div class="site-copy"><p class="eyebrow">Maritime survey · June 2025</p><p>Maritime survey training and data processing.</p></div>
+</details></li><li data-site="mina" data-atlas-category="Field training">
+<details><summary><span class="pin-key training" aria-hidden="true"></span><span><strong>Al Mina quarry and survey training</strong><span class="atlas-byline">Al Mina, Tripoli · Honor Frost Foundation · Janine Abdelmassih</span></span></summary>
+<div class="site-copy"><p class="eyebrow">Field training · April 2025</p><p>Field training in archaeological survey and quarry recording.</p></div>
+</details></li><li data-site="abu-ali" data-atlas-category="Field training">
+<details><summary><span class="pin-key training" aria-hidden="true"></span><span><strong>Nahr Abu Ali coring training</strong><span class="atlas-byline">Nahr Abu Ali, Tripoli · Honor Frost Foundation · Nicola Carrion</span></span></summary>
+<div class="site-copy"><p class="eyebrow">Field training · April 2025</p><p>Field training in sediment coring and stratigraphic recording.</p></div>
+</details></li><li data-site="mar-tedros" data-atlas-category="Excavation &amp; recording">
+<details><summary><span class="pin-key earth" aria-hidden="true"></span><span><strong>Mar Tedros excavation</strong><span class="atlas-byline">Kfar Hazir, Koura · University of Balamand</span></span></summary>
+<div class="site-copy"><p class="eyebrow">Excavation &amp; recording · June 2026</p><p>Archaeological excavation and field recording.</p><a href="./projects/excavations.html">Case study →</a></div>
+</details></li><li data-site="koura" data-atlas-category="Material study">
+<details><summary><span class="pin-key material" aria-hidden="true"></span><span><strong>Al-Koura regional pottery study</strong><span class="atlas-byline">Al-Koura region · NoLep, Lebanese University and University of Udine</span></span></summary>
+<div class="site-copy"><p class="eyebrow">Material study · September–October 2025</p><p>Regional pottery documentation.</p></div>
+</details></li><li data-site="anfeh" data-atlas-category="Excavation &amp; recording">
+<details><summary><span class="pin-key earth" aria-hidden="true"></span><span><strong>Anfeh medieval shrine excavation</strong><span class="atlas-byline">Anfeh · University of Balamand</span></span></summary>
+<div class="site-copy"><p class="eyebrow">Excavation &amp; recording · October–November 2024</p><p>Archaeological excavation and context recording.</p><a href="./projects/excavations.html">Case study →</a></div>
+</details></li><li data-site="barghoun" data-atlas-category="Excavation &amp; recording">
+<details><summary><span class="pin-key earth" aria-hidden="true"></span><span><strong>Saint Barbara Church excavation</strong><span class="atlas-byline">Barghoun, Koura · University of Balamand · collaborating anthropologist</span></span></summary>
+<div class="site-copy"><p class="eyebrow">Excavation &amp; recording · May–August 2024</p><p>Archaeological excavation and field recording.</p><a href="./projects/excavations.html">Case study →</a></div>
+</details></li><li data-site="andaqt" data-atlas-category="Excavation &amp; recording">
+<details><summary><span class="pin-key earth" aria-hidden="true"></span><span><strong>Akkar terrestrial recording</strong><span class="atlas-byline">Andaqt, Akkar · Lebanese University</span></span></summary>
+<div class="site-copy"><p class="eyebrow">Excavation &amp; recording · April 2024</p><p>Terrestrial archaeological survey and recording.</p></div>
+</details></li><li data-site="nouria" data-atlas-category="Excavation &amp; recording">
+<details><summary><span class="pin-key earth" aria-hidden="true"></span><span><strong>Al-Madrasa Al-Nouria excavation</strong><span class="atlas-byline">Old Tripoli · Directorate General of Antiquities (DGA)</span></span></summary>
+<div class="site-copy"><p class="eyebrow">Excavation &amp; recording · May–June 2023</p><p>Archaeological excavation and context recording.</p></div>
+</details></li><li data-site="akrotiri" data-atlas-category="Field training">
+<details><summary><span class="pin-key training" aria-hidden="true"></span><span><strong>Marine geoarchaeology training</strong><span class="atlas-byline">Akrotiri Peninsula, Cyprus · CRDP, Cyprus</span></span></summary>
+<div class="site-copy"><p class="eyebrow">Field training · September 2026</p><p>Field training in coastal geomorphology, sediment coring and stratigraphic analysis.</p></div>
+</details></li><li data-site="anjar" data-atlas-category="Field training">
+<details><summary><span class="pin-key training" aria-hidden="true"></span><span><strong>Chantier École Liban</strong><span class="atlas-byline">Anjar, Bekaa Valley · University of León</span></span></summary>
+<div class="site-copy"><p class="eyebrow">Field training · May 2022</p><p>Field-school workshops in lithics, biological anthropology and thanatology, photogrammetry, and 3D recording.</p></div>
+</details></li></ul></div>
+</section>
+</main>
+<footer class="shell footer"><span>Mohannad Jawhar · Tripoli, Lebanon</span><a href="#main">Back to top ↑</a></footer>
+</body></html>
