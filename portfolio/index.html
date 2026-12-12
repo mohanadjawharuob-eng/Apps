@@ -1,42 +1,103 @@
 <!doctype html>
-<html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Research portfolio | Mohannad Jawhar</title>
-<link rel="stylesheet" href="./styles.css">
-<script src="./portfolio.js" defer></script>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Explore Mohannad Jawhar’s archaeology, geospatial research, and fieldwork across Lebanon and Cyprus.">
+  <title>Mohannad Jawhar | Archaeology &amp; Geospatial Research</title>
+  <link rel="stylesheet" href="./assets/leaflet/leaflet.css">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./assets/leaflet/leaflet.js" defer></script>
+  <script src="./atlas-data.js" defer></script>
+  <script src="./atlas.js" defer></script>
+</head>
+<body class="dashboard-home">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="shell header-inner">
+      <a class="brand" href="./index.html"><span class="monogram" aria-hidden="true">MJ</span><span>Mohannad Jawhar<small>Archaeology &amp; Geospatial Research</small></span></a>
+      <nav aria-label="Main navigation">
+        <a href="./index.html" aria-current="page">Dashboard</a>
+        <a href="./projects.html">Projects</a>
+        <a href="./atlas.html">Fieldwork map</a>
+        <a href="./lab.html">Technical lab</a>
+        <a href="./about.html">About</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main">
+    <section class="dashboard-lead" aria-labelledby="dashboard-title">
+      <div class="shell dashboard-grid">
+        <div class="dashboard-intro">
+          <p class="eyebrow">Fieldwork dashboard · Lebanon &amp; Cyprus</p>
+          <h1 id="dashboard-title">Mohannad<br> Jawhar</h1>
+          <p class="dashboard-role">Archaeologist &amp; Geospatial Researcher</p>
+          <p class="dashboard-summary">I document heritage on land and underwater using archaeology, spatial analysis, and 3D recording.</p>
+          <a class="button dashboard-action" href="#selected">Explore selected work</a>
+        </div>
+        <div class="dashboard-map">
+          <div class="dashboard-map-heading">
+            <h2>Where I’ve worked</h2>
+            <a href="./atlas.html">Full fieldwork map</a>
+          </div>
+          <div id="field-map" aria-label="Map of my fieldwork locations"></div>
+          <noscript><img src="./assets/lebanon-relief.jpg" alt="Relief map of Lebanon"><p><a href="./atlas.html">Browse the fieldwork directory</a></p></noscript>
+          <p class="dashboard-map-note">Markers show approximate fieldwork locations.</p>
+        </div>
+        <div class="dashboard-selection" id="dashboard-selection" hidden>
+          <label for="dashboard-site">Explore a fieldwork entry</label>
+          <select id="dashboard-site"></select>
+          <div class="dashboard-site-copy" aria-live="polite">
+            <p id="dashboard-site-meta"></p>
+            <p id="dashboard-site-team"></p>
+            <p id="dashboard-site-work"></p>
+            <a id="dashboard-site-link" hidden>Read the case study</a>
+          </div>
+        </div>
+      </div>
+    </section>
 
-
-</head><body>
-<a class="skip" href="#main">Skip to content</a>
-<header class="masthead"><div class="shell header-inner">
-<a class="brand" href="./index.html"><span class="monogram" aria-hidden="true">MJ</span><span>Mohannad Jawhar<small>Archaeologist &amp; Geospatial Researcher</small></span></a>
-<nav aria-label="Main navigation"><a href="./index.html" aria-current="page">Home</a><a href="./projects.html">Projects</a><a href="./atlas.html">Project atlas</a><a href="./fieldwork.html">Fieldwork</a><a href="./lab.html">Technical lab</a><a href="./about.html">About & contact</a></nav></div></header>
-<main id="main">
-<section class="hero">
-<div class="shell hero-grid"><div class="hero-copy">
-<h1>Mohannad Jawhar</h1>
-<p class="hero-role">Archaeologist &amp; Geospatial Researcher</p>
-<p class="hero-fields">Archaeology · Geospatial Science · Digital Heritage · Maritime Research</p>
-<p class="sublead">I study landscapes, heritage, and human–environment interactions through archaeology, spatial analysis, and digital documentation.</p>
-<div class="actions"><a class="button" href="#selected">Explore my work ↓</a><a class="button outline" href="./atlas.html">Project atlas</a></div>
-</div><figure class="hero-model"><div><img src="https://media.sketchfab.com/models/77f43c20e9934a54a22ba0177142ca3b/thumbnails/dc69407a7dad42988d04b434429a08dc/7c7d1ddab48c485b8167768a158357f7.jpeg" width="1920" height="1080" alt="Photogrammetric scan of the carved entrance façade of Hammam al-Jadid"></div>
-<figcaption><a href="./projects/hammam.html">Hammam al-Jadid</a><span>Tripoli · Photogrammetry</span></figcaption>
-</figure></div>
-</section>
-<section class="shell section" id="selected"><div class="section-head"><h2>Selected projects</h2><a class="text-link" href="./projects.html">View all projects →</a></div>
-<div class="card-grid"><article class="card title-only" data-category="gis"><div class="card-copy"><h3>Tripoli 21st Century</h3></div></article><article class="card" data-category="photogrammetry">
-<div class="card-media"><img src="https://media.sketchfab.com/models/77f43c20e9934a54a22ba0177142ca3b/thumbnails/dc69407a7dad42988d04b434429a08dc/7c7d1ddab48c485b8167768a158357f7.jpeg" alt="Textured scan of the Hammam al-Jadid entrance façade" width="1920" height="1080"></div><div class="card-copy"><p class="eyebrow">Digital heritage</p>
-<h3><a href="./projects/hammam.html">Hammam al-Jadid</a></h3><p>A photogrammetric record of a historic bathhouse entrance in Tripoli.</p>
-<span class="stamp">Documented</span></div></article><article class="card" data-category="gis participatory">
-<div class="card-media plate plate-nahr-ibrahim" aria-hidden="true"></div><div class="card-copy"><p class="eyebrow">Participatory GIS</p>
-<h3><a href="./projects/nahr-ibrahim.html">Nahr Ibrahim</a></h3><p>Community ecosystem monitoring and participatory mapping along the river corridor.</p>
-<span class="stamp">Planned</span></div></article><article class="card" data-category="gis maritime">
-<div class="card-media plate plate-qalamoun" aria-hidden="true"></div><div class="card-copy"><p class="eyebrow">Maritime archaeology</p>
-<h3><a href="./projects/qalamoun.html">Qalamoun Maritime Project</a></h3><p>Geophysical survey and underwater documentation with the Honor Frost Foundation.</p>
-<span class="stamp">Fieldwork completed</span></div></article><article class="card" data-category="excavation">
-<div class="card-media plate plate-excavations" aria-hidden="true"></div><div class="card-copy"><p class="eyebrow">Field archaeology</p>
-<h3><a href="./projects/excavations.html">Excavations &amp; Material Documentation</a></h3><p>Excavation, context recording, and material documentation across three field projects.</p>
-<span class="stamp">Selected fieldwork</span></div></article></div></section>
-</main>
-<footer class="shell footer"><span>Mohannad Jawhar · Tripoli, Lebanon</span><a href="#main">Back to top ↑</a></footer>
-</body></html>
+    <section class="shell section dashboard-projects" id="selected" aria-labelledby="selected-title">
+      <div class="section-head">
+        <h2 id="selected-title">Selected work</h2>
+        <a class="text-link" href="./projects.html">All projects</a>
+      </div>
+      <div class="dashboard-project-grid">
+        <article class="dashboard-feature">
+          <a class="dashboard-feature-image" href="./projects/hammam.html">
+            <img src="https://media.sketchfab.com/models/77f43c20e9934a54a22ba0177142ca3b/thumbnails/dc69407a7dad42988d04b434429a08dc/7c7d1ddab48c485b8167768a158357f7.jpeg" alt="Explore the Hammam al-Jadid façade scan" width="720" height="405">
+          </a>
+          <div class="dashboard-feature-copy">
+            <p class="eyebrow">Digital heritage · Tripoli</p>
+            <h3>Hammam al-Jadid</h3>
+            <p>A photogrammetric record of a historic bathhouse entrance.</p>
+            <a class="button" href="./projects/hammam.html">Explore the 3D project</a>
+          </div>
+        </article>
+        <div class="dashboard-project-list">
+          <article>
+            <p class="eyebrow">Maritime archaeology</p>
+            <h3><a href="./projects/qalamoun.html">Qalamoun Maritime Project</a></h3>
+            <p>Underwater survey and GIS with the Honor Frost Foundation.</p>
+          </article>
+          <article>
+            <p class="eyebrow">Field archaeology</p>
+            <h3><a href="./projects/excavations.html">Excavations &amp; Material Documentation</a></h3>
+            <p>Excavation and context recording across three field projects.</p>
+          </article>
+          <article>
+            <p class="eyebrow">Participatory GIS · Planned</p>
+            <h3><a href="./projects/nahr-ibrahim.html">Nahr Ibrahim</a></h3>
+          </article>
+          <article><h3>Tripoli 21st Century</h3></article>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer class="shell footer dashboard-footer">
+    <span>Mohannad Jawhar · Tripoli, Lebanon</span>
+    <a href="./fieldwork.html">Fieldwork timeline</a>
+    <a href="./about.html">About &amp; contact</a>
+  </footer>
+</body>
+</html>
